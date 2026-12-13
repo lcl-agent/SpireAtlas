@@ -162,9 +162,7 @@ public class Catalog {
     public IEnumerable<Mod> Enabled(string id){return All.Where(m=>m.On&&Data.Same(m.Id,id));}
     public static bool Older(string current,string minimum) {
         if(String.IsNullOrEmpty(minimum))return false;
-        Version a,b;
-        return Version.TryParse(current.TrimStart('v','V').Split('-','+')[0],out a) &&
-               Version.TryParse(minimum.TrimStart('v','V').Split('-','+')[0],out b) && a<b;
+        return ModVersion.Compare(current,minimum)<0;
     }
     public void Check() {
         foreach(var m in All) {
@@ -218,9 +216,8 @@ public class Catalog {
             var off=pair.FirstOrDefault(x=>!x.Original);
             if(on==null||off==null||on.Workshop!=off.Workshop||!Data.Same(on.Id,off.Id))continue;
             if(on.Hash!=off.Hash){
-                Version fresh,prior;
-                if(!Version.TryParse(on.Version.TrimStart('v','V'),out fresh)||
-                   !Version.TryParse(off.Version.TrimStart('v','V'),out prior)||fresh<prior)continue;
+                var order=ModVersion.Compare(on.Version,off.Version);
+                if(!order.HasValue||order.Value<0)continue;
                 try {if(File.GetLastWriteTimeUtc(on.File)<=File.GetLastWriteTimeUtc(off.File))continue;}
                 catch(IOException){continue;}catch(UnauthorizedAccessException){continue;}
             }

@@ -121,21 +121,22 @@ public partial class Manager {
         var lines=new List<string>(cat.Errors);
         if(cat.NativeDisabled)lines.Add("游戏设置中的模组总开关已关闭。");
         foreach(var m in All)foreach(string problem in m.Issues)lines.Add(m.Name+" · "+problem);
-        return string.Join("\n",lines);
+        return string.Join("\n",lines.Distinct());
     }
     static string UpdateNote(Mod m){
         string source=m.Previous.Hash==m.Hash?"两份清单内容相同":m.Previous.Version+" → "+m.Version;
         return "工坊更新 · "+source+"。\n磁盘上已启用，整理后"+(m.On?"保持启用":"恢复停用")+"。可用列表开关调整。";
     }
-    string Preview(){
+    string Preview(List<Mod> scope=null){
+        var targets=scope??ToApply;
         var lines=new List<string>();
-        foreach(var m in ToApply.OrderByDescending(x=>x.Previous!=null)){
+        foreach(var m in targets.OrderByDescending(x=>x.Previous!=null)){
             string label=m.On==m.Original?"仅归档旧清单    ":m.On?"＋  启用    ":"－  停用    ";
             if(m.Previous!=null)label+="[工坊更新]  ";
             lines.Add(label+m.Name+"    "+m.Source+" "+m.Workshop);
         }
-        int outside=IsDashboard?0:ToApply.Except(shown).Count();
-        if(outside>0)lines.Insert(0,"包含当前列表之外的 "+outside+" 项，以下是全部改动。\n");
+        int outside=IsDashboard?0:targets.Except(shown).Count();
+        if(outside>0)lines.Insert(0,"包含当前列表之外的 "+outside+" 项，以下是本次改动。\n");
         return string.Join("\n",lines);
     }
     void Review(){
@@ -159,24 +160,47 @@ public partial class Manager {
         if(a=="查看问题模组")Navigate("issue");
         if(a=="设置与工具")Settings();
     }
-    bool Apply(){
+    bool Apply(bool launch=false){
+        bool scoped=section=="updates"&&!launch;
         if(!Rescan(true))return false;
-        var pending=ToApply;
+        var pending=ToApply.Where(x=>!scoped||x.Previous!=null).ToList();
+        var held=ToApply.Except(pending).ToList();
         if(pending.Count==0)return true;
         Data.RequireClosed();
-        if(All.Any(m=>m.On&&m.NeedsApply&&cat.Enabled(m.Id).Count()>1)){
+        // Evaluate dependencies and outfit conflicts against what will actually be written.
+        string report;bool duplicated;
+        try{
+            foreach(var m in held)m.On=m.Original;
+            if(held.Count>0)CheckPlan();
+            report=Report();
+            duplicated=pending.Any(m=>m.On&&cat.Enabled(m.Id).Count()>1);
+        }finally{
+            foreach(var m in held)m.On=!m.Original;
+            if(held.Count>0)CheckPlan();
+        }
+        if(duplicated){
             Info("请先选择一份清单","有相同 ID 的模组准备同时启用。请选择要使用的来源，再应用更改。");return false;
         }
-        if(Dirty.Any(m=>m.Pair)){Info("无法直接切换","同一路径下存在两份清单。请先放弃此项改动，在详情中核对并归档旧版。");return false;}
+        if(Dirty.Any(m=>m.Pair)){ShowNotice("发现无法合并的清单。请先还原冲突项的开关，再核对版本。","查看冲突",()=>Navigate("issue"));return false;}
         var changes=pending.SelectMany(Change.Plan).ToList();
-        var report=Report();int updates=UpdateCount;
+        int updates=UpdateCount;
         string title=updates>0&&updates==pending.Count?"整理 "+updates+" 项工坊更新":"应用 "+pending.Count+" 项更改";
         string hint=updates==0?"":"检测到 "+updates+" 组重复清单。保留工坊写入的清单，将旧 .off 归档为备份。默认沿用上次开关，没有记录时按旧 .off 建议停用。取消后可在列表调整。\n\n";
-        if(!Confirm(title,hint+Preview()+(report==""?"":"\n\n请先核对以下提醒\n"+report)+"\n\n仅改清单文件名，可用「撤回上次」恢复。","确认应用"))return false;
+        if(held.Count>0)hint="以下 "+held.Count+" 项手动更改不会写入，仍保留在「待应用」。\n"+string.Join("\n",held.Select(m=>"  ·  "+m.Name+"    保持"+(m.Original?"启用":"停用")))+"\n\n"+hint;
+        if(!Confirm(title,hint+Preview(pending)+(report==""?"":"\n\n请先核对以下提醒\n"+report)+"\n\n仅改清单文件名，可用「撤回上次」恢复。","确认应用"))return false;
+        if(!Rescan(true))return false;
         tx.Commit(changes);
         foreach(var m in pending)p.Applied[m.Key]=m.On;
         Reload();Save();
-        if(updates>0)Draw("已整理 "+updates+" 项工坊更新  ·  可撤回");
+        if(held.Count>0){
+            int restored=0;
+            foreach(var plan in held){
+                var match=All.Where(x=>!x.Pair&&Data.Same(RowKey(x),RowKey(plan))).ToList();
+                if(match.Count==1){match[0].On=plan.On;restored++;}
+            }
+            Navigate("dirty");
+            ShowNotice("已整理 "+updates+" 项工坊更新。"+(restored==held.Count?"其余 "+held.Count+" 项未写入，启动前请核对。":"有 "+(held.Count-restored)+" 项原计划无法匹配，请重新核对。"),"查看待应用",()=>Navigate("dirty"));
+        }else if(updates>0)Draw("已整理 "+updates+" 项工坊更新  ·  可撤回");
         return true;
     }
     static string RevertLine(Change c){
@@ -208,11 +232,15 @@ public partial class Manager {
         if(File.Exists(tx.Pending)){Review();return;}
         if(!File.Exists(Path.Combine(p.Game,"SlayTheSpire2.exe"))){Settings();return;}
         bool wasDirty=ToApply.Count>0;string previous=Report();
-        if(!Apply())return;
+        if(section=="updates"&&ToApply.Count>UpdateCount){
+            Navigate("dirty");ShowNotice("启动前请核对工坊更新之外的开关。可在详情中还原单项。","查看工坊更新",()=>Navigate("updates"));return;
+        }
+        if(!Apply(true))return;
         if(wasDirty&&!Rescan(true))return;
         if(UpdateCount>0){Navigate("updates");Info("工坊文件又有变化","请等待 Steam 下载结束，再刷新并整理更新。");return;}
         var report=Report();if(wasDirty&&report==previous)report="";
         if(report!=""&&!Confirm("启动前提醒",report,"仍然启动"))return;
+        if(!Rescan(true))return;
         Data.RequireClosed();Open("steam://rungameid/2868840");Draw("已向 Steam 发送启动请求");
     }
     bool installing;
@@ -227,7 +255,7 @@ public partial class Manager {
         var cancel=ButtonOf("取消安装",()=>stop.Cancel(),null);
         var stack=new StackPanel{Width=310};stack.Children.Add(progress);stack.Children.Add(Wrap(Path.GetFileName(file)));stack.Children.Add(bar);stack.Children.Add(cancel);
         var overlay=new Border{Background=Ink("#C9101318"),Child=new Border{Background=Ink("#212934"),CornerRadius=new CornerRadius(12),Padding=new Thickness(26),Child=stack,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}};
-        Grid.SetColumnSpan(overlay,3);Grid.SetRowSpan(overlay,3);panel.Children.Add(overlay);
+        Grid.SetColumnSpan(overlay,3);Grid.SetRowSpan(overlay,4);panel.Children.Add(overlay);
         installing=true;
         try {
             var path=await System.Threading.Tasks.Task.Run(()=>Package.Install(file,p.Game,All,
@@ -239,8 +267,9 @@ public partial class Manager {
         finally{installing=false;panel.Children.Remove(overlay);stop.Dispose();}
     }
     void Settings(){
-        var a=Pick("设置与工具",new[]{"选择游戏目录","选择工坊目录","对比上次加载列表","导出模组清单","查看操作日志","打开数据目录","使用帮助"},"游戏    "+p.Game+"\n工坊    "+p.Workshop);
+        var a=Pick("设置与工具",new[]{"选择游戏目录","选择工坊目录","运行日志","对比上次加载列表","导出模组清单","查看操作日志","打开数据目录","使用帮助"},"游戏    "+p.Game+"\n工坊    "+p.Workshop);
         if(a==null)return;
+        if(a=="运行日志"){Navigate("logs");return;}
         if(a=="对比上次加载列表"){CompareSession();return;}
         if(a.StartsWith("选择")){
             if(File.Exists(tx.Pending)){Review();return;}
@@ -261,7 +290,7 @@ public partial class Manager {
             if(dlg.ShowDialog(win)==true)File.WriteAllLines(dlg.FileName,new[]{"磁盘\t计划\t名称\tID\t版本\t来源\t分组\t套装\t备注"}.Concat(All.Select(m=>string.Join("\t",m.Original?"开":"关",m.On?"开":"关",m.Name,m.Id,m.Version,m.Source+" "+m.Workshop,m.Category,m.Bundle,m.Note))),Encoding.UTF8);
         }else if(a=="打开数据目录")Open(home);
         else if(a=="查看操作日志"){var log=Path.Combine(home,"operations.log");if(File.Exists(log))Open(log);else Info("操作日志","暂无文件操作记录。");}
-        else Info("尖塔衣橱  6.4","鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新并保留可匹配的开关。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n开关反映清单状态。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
+        else Info("尖塔衣橱  6.5","鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新并保留可匹配的开关。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n开关反映清单状态。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
     }
 }
 }

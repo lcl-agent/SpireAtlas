@@ -6,26 +6,68 @@ using System.Text.RegularExpressions;
 namespace Spire {
 public class Session {
     public HashSet<string> Ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-    public int Total=-1;
-    public string Time="";
-    public bool Complete {get{return Total>=0&&Total==Ids.Count;}}
+    public int Total=-1,MenuMs,InvalidTasks,ShutdownMessages,OtherErrors,SkippedOptimizations;
+    public string Time="",Problem="";
+    public bool Quit,Truncated,Duplicate;
+    public List<string> InvalidFiles=new List<string>();
+    public int VersionErrors;
+    public bool Complete {get{return Problem==""&&!Duplicate&&Total>=0&&Total==Ids.Count;}}
+    static readonly Regex Init=new Regex(@"^\[INFO\] Finished mod initialization for .* \(([^()]+)\)\.");
+    static readonly Regex Summary=new Regex(@"RUNNING MODDED! --- Loaded (\d+) mods");
+    static readonly Regex Menu=new Regex(@"^\[INFO\] \[Startup\] Time to main menu: ([0-9,]+)ms");
+    static readonly Regex BadFile=new Regex(@"trying to deserialize mod manifest json at path (.+\.json):?$",RegexOptions.IgnoreCase);
+    bool afterManifest;
+    void Consume(string line){
+        if(afterManifest&&line.Contains("Path: $.version"))VersionErrors++;
+        afterManifest=false;
+        if(line.StartsWith("[INFO]")){
+            var mod=Init.Match(line);
+            if(mod.Success&&!Ids.Add(mod.Groups[1].Value))Duplicate=true;
+            var count=Summary.Match(line);
+            if(count.Success){
+                int n;if(Total!=-1||!int.TryParse(count.Groups[1].Value,out n))Duplicate=true;
+                else Total=n;
+            }
+            var menu=Menu.Match(line);
+            if(MenuMs==0&&menu.Success)int.TryParse(menu.Groups[1].Value.Replace(",",""),out MenuMs);
+            if(line.Contains("Quit confirmed")||line.Contains("NGame.Quit called"))Quit=true;
+        }else if(line.StartsWith("[ERROR]")||line.StartsWith("ERROR:")||line.StartsWith("WARNING:")){
+            var bad=BadFile.Match(line);
+            if(bad.Success){
+                var path=bad.Groups[1].Value.Replace('/','\\');
+                int offset=path.LastIndexOf("\\mods\\",StringComparison.OrdinalIgnoreCase);
+                InvalidFiles.Add(offset>=0?path.Substring(offset+6):path.Substring(path.LastIndexOf('\\')+1));
+                afterManifest=true;
+            }else if(line.Contains("Invalid Task ID"))InvalidTasks++;
+            else if(line.Contains("Combat hook capacity optimization skipped"))SkippedOptimizations++;
+            else if(line.Contains("leaked at exit")||line.Contains("still in use at exit")||
+                    (Quit&&(line.Contains("were never freed")||line.Contains("were leaked"))))ShutdownMessages++;
+            else if(!line.StartsWith("WARNING:"))OtherErrors++;
+        }
+    }
     public static Session Read(string file){
         var s=new Session();
-        try {
-            if(!File.Exists(file))return s;
+        try{
+            if(!File.Exists(file)){s.Problem="未找到游戏日志";return s;}
             s.Time=File.GetLastWriteTime(file).ToString("MM-dd HH:mm");
-            using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
-            using(var reader=new StreamReader(stream)){
-                string line;
-                while(stream.Position<=8388608&&(line=reader.ReadLine())!=null){
-                    if(!line.StartsWith("[INFO]"))continue;
-                    var mod=Regex.Match(line,@"^\[INFO\] Finished mod initialization for .* \(([^()]+)\)\.");
-                    if(mod.Success)s.Ids.Add(mod.Groups[1].Value);
-                    var count=Regex.Match(line,@"RUNNING MODDED! --- Loaded (\d+) mods");
-                    if(count.Success){s.Total=int.Parse(count.Groups[1].Value);break;}
+            using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+                // Bound the read even for a single huge line or a growing log.
+                const int limit=8*1024*1024;
+                int length=(int)Math.Min(stream.Length,limit);
+                s.Truncated=stream.Length>length;
+                byte[] bytes=new byte[length];int n=0,got;
+                while(n<length&&(got=stream.Read(bytes,n,length-n))>0)n+=got;
+                if(n<length)s.Problem="日志正在切换，请稍后重读";
+                using(var reader=new StreamReader(new MemoryStream(bytes,0,n))){
+                    string line;
+                    while((line=reader.ReadLine())!=null){
+                        if(s.Truncated&&reader.Peek()<0)break;
+                        if(line.Length<=8192)s.Consume(line);
+                        else s.Truncated=true;
+                    }
                 }
             }
-        }catch(IOException){}catch(UnauthorizedAccessException){}
+        }catch(IOException){s.Problem="游戏日志暂时无法读取";}catch(UnauthorizedAccessException){s.Problem="无法访问游戏日志";}
         return s;
     }
 }
@@ -51,6 +93,6 @@ public partial class Manager {
             Navigate("dirty");
         }
     }
-    static string LogFile {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"SlayTheSpire2\logs\godot.log");}}
+    string LogFile {get{return !useGameData?Path.Combine(home,"godot.log"):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"SlayTheSpire2\logs\godot.log");}}
 }
 }

@@ -63,7 +63,7 @@ public partial class Manager {
     void Save() {p.Save(home);}
     void Edited(){Save();foreach(var m in All)m.Decorate(p);Reclassify();Draw();}
     void AdoptCatalog(Catalog value) {
-        cat=value;Reclassify();session=useGameData?Session.Read(LogFile):new Session();tx=new Transactions(home,p);
+        cat=value;Reclassify();session=Session.Read(LogFile);tx=new Transactions(home,p);
         Txt("GameVer").Text=cat.GameVersion;
     }
     void Reload() {
@@ -73,7 +73,7 @@ public partial class Manager {
     static void ScrollTop(ListBox list) { if(list.Items.Count>0)list.ScrollIntoView(list.Items[0]); }
     static bool InCategory(string value,string key) {return value==key||value.StartsWith(key+"/",StringComparison.Ordinal);}
     bool Match(Mod m,string key) {
-        if(key=="studio"||key=="presets"||key.StartsWith("edit:"))return false;
+        if(key=="logs"||key=="operations"||key=="studio"||key=="presets"||key.StartsWith("edit:"))return false;
         if(key.StartsWith("w:"))return m.Workshop==key.Substring(2);
         if(key.StartsWith("t:"))return Purpose(m)==key.Substring(2);
         if(key=="shared")return !assigned.Contains(m);
@@ -97,7 +97,7 @@ public partial class Manager {
         DockIn(dock,Label(title,"#8D9AAF",12,true),Dock.Left);Stack("Nav").Children.Add(dock);
     }
     void NavItem(string title,string key,string glyph,bool sub=false,bool parent=false) {
-        bool active=section==key||(Editing&&key=="studio");
+        bool active=section==key||(Editing&&key=="studio")||(key=="logs"&&InLogs);
         if(active)Txt("Title").Text=key.StartsWith("c:")?key.Substring(2).Replace("/","  /  "):title;
         var dock=new DockPanel();
         var fg=active?Gold:"#C2CCDA";
@@ -109,7 +109,7 @@ public partial class Manager {
             var i=Icon(glyph,active?Gold:"#909EB1",sub?9:15);i.Width=sub?15:20;DockIn(dock,i,Dock.Left);
         }
         var count=key.StartsWith("h:")?ForHero(key.Substring(2)).Count:All.Count(x=>Match(x,key));
-        DockIn(dock,Label(key=="studio"?Heroes.Length.ToString():count.ToString(),active?Gold:"#95A2B4",12),Dock.Right);
+        if(key!="logs")DockIn(dock,Label(key=="studio"?Heroes.Length.ToString():count.ToString(),active?Gold:"#95A2B4",12),Dock.Right);
         var text=Label(title,fg,13,active);text.Margin=new Thickness(8,0,4,0);DockIn(dock,text,Dock.Left);
         var b=ButtonOf(dock,()=>Navigate(key),active?"NavCurrent":"NavEntry");b.Padding=new Thickness(sub?32:11,0,11,0);
         b.Height=sub?31:36;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -128,6 +128,7 @@ public partial class Manager {
         NavItem("待应用","dirty","\uE823");NavItem("需要处理","issue","\uE7BA");
         if(UpdateCount>0||section=="updates")NavItem("工坊更新","updates","\uE895");
         if(section.StartsWith("w:"))NavItem("工坊项目",section,"\uE8B7");
+        NavItem("运行日志","logs","\uE9D5");
         FacetMenu();
         if(p.bundles.Values.Any(x=>!String.IsNullOrWhiteSpace(x)))Heading("套装");foreach(string b in p.bundles.Values.Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x))NavItem(b,"b:"+b,"\uE8F1");
     }
@@ -178,12 +179,15 @@ public partial class Manager {
         row.MouseLeave+=(s,e)=>hit=false;
         return row;
     }
-    void Draw(string message="") {
-        notice=message;drawing=true;TrackPlan();cat.Check();
+    void CheckPlan(){
+        cat.Check();
         foreach(var hero in Heroes){
             var active=Outfits(hero).Where(HasActiveBody).ToList();
             if(active.Count>1)foreach(var g in active)g.First(m=>m.On&&IsBody(m)).Issues.Add(hero+" 同时启用了多套外观，请核对");
         }
+    }
+    void Draw(string message="") {
+        notice=message;drawing=true;TrackPlan();CheckPlan();
         var selected=new HashSet<string>(Selected.Select(RowKey),StringComparer.OrdinalIgnoreCase);
         var scroll=ChildScroll(rows);double position=scroll==null?0:scroll.VerticalOffset;
         if(!PageExists(section))section="all";
@@ -202,16 +206,19 @@ public partial class Manager {
         Btn("Clear").Visibility=Txt("Hint").Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
         Btn("Filter").Content=filter+"  ▾";Btn("Sort").ToolTip="排序 · "+p.Sort;
         int n=Dirty.Count,u=UpdateCount,total=ToApply.Count;
-        Btn("Apply").IsEnabled=total>0;Btn("Apply").Content=total==0?"应用更改":u>0&&n==0?"整理更新  "+u:"应用更改  "+total;
-        Btn("Apply").Background=Ink(total>0?"#356555":Panel);
+        bool scoped=section=="updates";
+        Btn("Apply").IsEnabled=scoped?u>0:total>0;
+        Btn("Apply").Content=scoped&&u==0?"已整理":total==0?"应用更改":u>0&&(scoped||u==total)?"整理更新  "+u:"应用更改  "+total;
+        Btn("Apply").ToolTip=scoped?"仅整理工坊更新，包含筛选隐藏项":"应用所有待应用项";
+        Btn("Apply").Background=Ink(Btn("Apply").IsEnabled?"#356555":Panel);
         Btn("Revert").Content=n>0?"放弃更改":"撤回上次";
         Btn("Revert").IsEnabled=n>0||File.Exists(tx.Last);
         bool pending=File.Exists(tx.Pending);
         int problems=All.Count(m=>m.Issues.Count>0)+cat.Errors.Count+(cat.NativeDisabled?1:0);
-        Txt("StatusText").Text=pending?"⚠   上次操作中断，点击恢复":notice!=""?notice:u>0&&section=="updates"?"请核对开关，再点右侧按钮确认":u>0?"工坊更新  ·  "+u+" 项待整理，点击查看"+(problems>0?"    /    "+problems+" 项提醒":""):problems>0?"⚠   "+problems+" 项提醒，点击查看":n>0?"●   "+n+" 项更改尚未应用":"✓   已同步  ·  "+All.Count(m=>m.On)+" / "+All.Count+" 个模组已启用";
+        Txt("StatusText").Text=pending?"⚠   上次操作中断，点击恢复":notice!=""?notice:scoped&&total>u?"仅整理工坊更新，另有 "+(total-u)+" 项保留在待应用":u>0&&scoped?"请核对开关，再点右侧按钮确认":u>0?"工坊更新  ·  "+u+" 项待整理，点击查看"+(problems>0?"    /    "+problems+" 项提醒":""):problems>0?"⚠   "+problems+" 项提醒，点击查看":n>0?"●   "+n+" 项更改尚未应用":"✓   已同步  ·  "+All.Count(m=>m.On)+" / "+All.Count+" 个模组已启用";
         Txt("StatusText").Foreground=Ink(pending||problems>0?Warn:total>0?Gold:Green);
         Btn("Status").ToolTip=u>0&&!pending&&section!="updates"&&notice==""?"查看工坊更新":"查看诊断和待应用更改";
-        drawing=false;Details();
+        RenderNotice();drawing=false;Details();
     }
     static ScrollViewer ChildScroll(DependencyObject root){
         if(root is ScrollViewer)return (ScrollViewer)root;
@@ -221,6 +228,7 @@ public partial class Manager {
     }
     void Details(){
         if(drawing)return;
+        if(InLogs){LogPage();return;}
         if(section=="presets"){PresetPage();return;}
         if(Editing){Editor(section.Substring(5));return;}
         if(section=="studio"){Studio();return;}
@@ -308,7 +316,7 @@ public partial class Manager {
         var b=ButtonOf(title,act,null);b.Margin=new Thickness(0,7,0,0);parent.Children.Add(b);
     }
     void Bind(){
-        BindBrowser();Wire("UndoPlan",()=>StepPlan(-1));Wire("RedoPlan",()=>StepPlan(1));
+        BindMonitor();BindBrowser();Wire("UndoPlan",()=>StepPlan(-1));Wire("RedoPlan",()=>StepPlan(1));
         Wire("Min",()=>win.WindowState=WindowState.Minimized);
         Wire("Max",()=>win.WindowState=win.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
         Wire("Exit",win.Close);
@@ -370,7 +378,7 @@ public partial class Manager {
                 var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STS2-ModManager");
                 Directory.CreateDirectory(dir);
                 var mgr=new Manager(dir);
-                app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true;MessageBox.Show(e.Exception.Message,"操作未完成");};
+                app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true;mgr.ActionError(e.Exception);};
                 mgr.win.ContentRendered+=(s,e)=>{if(File.Exists(mgr.tx.Pending))mgr.Review();};
                 app.Run(mgr.win);
             }catch(Exception e){MessageBox.Show(e.ToString(),"启动失败");}

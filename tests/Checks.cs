@@ -23,6 +23,10 @@ public partial class Manager {
         Console.WriteLine("Local scan: {0} manifests, {1} planned on, {2} scan errors",All.Count,All.Count(x=>x.On),cat.Errors.Count);
         Console.WriteLine(string.Join(" | ",All.GroupBy(Purpose).Select(g=>g.Key+" "+g.Count())));
         Navigate("studio");Shot("local-home",1320,840);
+        Navigate("logs");Shot("local-logs",1320,840);Shot("local-logs-small",960,580);
+        Console.WriteLine("Last session: {0} complete={1} menu={2} versionErrors={3} task={4} shutdown={5}",session.Total,session.Complete,session.MenuMs,session.VersionErrors,session.InvalidTasks,session.ShutdownMessages);
+        Console.WriteLine("From previous load only: "+string.Join(", ",session.Ids.Except(All.Where(x=>x.On).Select(x=>x.Id),StringComparer.OrdinalIgnoreCase)));
+        Navigate("operations");Shot("local-operations",1320,840);
         Console.WriteLine("Workshop pairs: "+UpdateCount+"; proposed off: "+All.Count(x=>x.Previous!=null&&!x.On));
         if(UpdateCount>0){
             Navigate("updates");Navigate("all");Browse(false);Shot("local-updates",1320,840);
@@ -118,6 +122,7 @@ public partial class Manager {
         AnswerDialog(true);Revert();
         Checks.Test(UpdateCount==0&&!File.Exists(a)&&File.Exists(b),"redo whole update batch");
         CheckRescan(a,b);
+        CheckLogsAndWatch(a,b);
     }
     void CheckRescan(string a,string b){
         var other=Path.Combine(home,"mods","Other123456.json");
@@ -148,7 +153,7 @@ public partial class Manager {
         File.Delete(a);File.WriteAllText(a+".off",Checks.Manifest("Replaced"));
         AnswerDialog(false);Refresh();
         Checks.Test(shown.Single().Id=="Shell"&&shown.Single().On,"cancel refresh retains unmatched plan");
-        AnswerDialog(false);Checks.Test(!Apply()&&File.Exists(a+".off")&&shown.Single().On,"apply stops when identity changes");
+        Checks.Test(!Apply()&&win.OwnedWindows.Count==0&&Find<FrameworkElement>("NoticeBar").IsVisible&&File.Exists(a+".off")&&shown.Single().On,"apply stops when identity changes");
         AnswerDialog(true);Refresh();
         Checks.Test(Dirty.Count==0&&!All.Single(x=>x.Id=="Replaced").On,"changed identity cannot inherit an old switch");
         Navigate("all");
@@ -159,10 +164,59 @@ public partial class Manager {
         StepPlan(-1);
         Navigate("all");
         File.WriteAllText(b,Checks.Manifest("Glow").Replace("1.2.0","1.2.2"));
-        AnswerDialog(false);Checks.Test(!Apply()&&File.Exists(b)&&Dirty.Single().Version=="1.2.2","concurrent download pauses write and preserves plan");
+        Checks.Test(!Apply()&&win.OwnedWindows.Count==0&&File.Exists(b)&&Dirty.Single().Version=="1.2.2","concurrent download pauses write and preserves plan");
         FocusMod(Dirty.Single());
         AnswerDialog(true);Checks.Test(Apply()&&File.Exists(b+".off")&&Selected.Single().Key==b,"selection follows renamed manifest after apply");
         AnswerDialog(true);Revert();Checks.Test(File.Exists(b)&&Selected.Single().File==b,"undo keeps the same selected mod");
+    }
+    void CheckLogsAndWatch(string a,string b){
+        File.WriteAllLines(LogFile,new[]{
+            "[INFO] Finished mod initialization for 'Glow' (Glow).",
+            "[INFO]  --- RUNNING MODDED! --- Loaded 1 mods (1 total)",
+            "[INFO] [Startup] Time to main menu (Godot ticks): 25711ms",
+            "[INFO] [Startup] Time to main menu: 27,086ms",
+            "[INFO] [Startup] Time to main menu (Godot ticks): 90222ms",
+            "[ERROR] Caught JsonException trying to deserialize mod manifest json at path D:\\Game\\mods\\Tools\\data.json:",
+            "JsonException: Path: $.version | LineNumber: 1",
+            "ERROR: Invalid Task ID","[INFO] Quit confirmed","ERROR: 3 resources still in use at exit"
+        });
+        Navigate("logs");Shot("diagnostics",1320,840);
+        Checks.Test(session.Complete&&session.MenuMs==27086&&session.Total==1&&session.Quit,"session summary and first menu timing");
+        Checks.Test(session.InvalidFiles.Single()==@"Tools\data.json"&&session.VersionErrors==1&&session.InvalidTasks==1&&session.ShutdownMessages==1,"diagnostics continue after load and hide absolute path");
+        Navigate("operations");Shot("activity",960,580);Browse(false);
+        Checks.Test(section=="logs"&&InLogs,"diagnostic navigation");
+        File.AppendAllText(LogFile,"[INFO] Finished mod initialization for 'Glow' (Glow).\n");
+        Checks.Test(!Session.Read(LogFile).Complete,"duplicate initialization blocks restore");
+        Checks.Test(!Session.Read(Path.Combine(home,"absent.log")).Complete,"missing log");
+        var parsed=Operation.Parse(@"[2026-10-02 01:02:03] D:\Samples\Comp.json.off → Comp.json.off.bak-abc");
+        Checks.Test(parsed.Action=="归档"&&parsed.Subject=="Comp","operation history hides directory and backup suffix");
+        Checks.Test(Operation.Parse("private unstructured line")==null,"ignore unrelated log entries");
+        File.WriteAllText(a+".off",Checks.Manifest("Star").Replace("1.2.0","0.38.5-rc.40"));
+        File.SetLastWriteTimeUtc(a+".off",DateTime.UtcNow.AddHours(-2));
+        p.Applied[a]=false;
+        Reload();Navigate("all");SetMods(new[]{All.Single(x=>x.Key==b)},false);
+        StartMonitor();
+        seen=System.Threading.Volatile.Read(ref revision);due=DateTime.MaxValue;
+        File.WriteAllText(a,Checks.Manifest("Star").Replace("1.2.0","0.38.5-rc.41"));
+        var frame=new System.Windows.Threading.DispatcherFrame();
+        var timeout=DateTime.UtcNow.AddSeconds(12);
+        var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+        tick.Tick+=(s,e)=>{if(UpdateCount>0||DateTime.UtcNow>timeout)frame.Continue=false;};
+        tick.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);tick.Stop();
+        var star=All.Single(x=>x.Id=="Star");
+        Checks.Test(star.Previous!=null&&!star.On&&star.Version.EndsWith("41")&&File.Exists(a)&&File.Exists(a+".off"),"live RC update keeps disabled intent without writing");
+        Checks.Test(!All.Single(x=>x.Key==b).On&&win.OwnedWindows.Count==0&&Find<FrameworkElement>("NoticeBar").IsVisible,"live notice is modeless and keeps pending changes");
+        Btn("NoticeAction").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(section=="updates"&&shown.Single()==star,"notice opens workshop update");
+        monitor.Stop();
+        Checks.Test(Btn("Apply").Content.ToString()=="整理更新  1"&&ToApply.Count==2,"workshop button excludes unrelated manual edits");
+        AnswerDialog(false);Checks.Test(!Apply()&&Dirty.Single().Key==b&&File.Exists(b)&&File.Exists(a),"cancel scoped update preserves both plans");
+        AnswerDialog(true);Checks.Test(Apply()&&!File.Exists(a)&&Mod.Parse(a+".off","123456").Version.EndsWith("41"),"RC update applies latest file disabled");
+        Checks.Test(section=="dirty"&&File.Exists(b)&&!File.Exists(b+".off")&&Dirty.Single().Key==b&&!Dirty.Single().On,"separate workshop cleanup keeps unrelated file enabled and edit staged");
+        StepPlan(-1);
+        Checks.Test(Dirty.Count==0&&File.Exists(b),"undo unrelated switch after scoped apply");
+        AnswerDialog(true);Revert();
+        Checks.Test(File.Exists(a)&&Mod.Parse(a+".off","123456").Version.EndsWith("40"),"undo RC update restores both versions");
     }
     public void CheckUI(){
         Console.WriteLine("Mods {0} enabled {1} categories {2} bundles {3} presets {4} notes {5} errors {6}",All.Count,All.Count(m=>m.On),p.categories.Count,p.bundles.Values.Distinct().Count(),p.presets.Count,p.notes.Count,Report());
@@ -231,11 +285,14 @@ public static class Checks {
             Directory.CreateDirectory(fixture);Fixture(fixture);
             new Manager(fixture,false).CheckUI();
             Core(dir);
+            Test(ModVersion.Compare("0.38.5-rc.10","0.38.5-rc.9")>0&&Catalog.Older("v1.2.0-rc.9","1.2.0-rc.10"),"numeric prerelease ordering");
+            Test(ModVersion.Compare("1.2.0","1.2.0-rc.41")>0&&ModVersion.Compare("1.2.0+first","1.2.0+second")==0,"release before build labels");
+            Test(!ModVersion.Compare("1.2.3-rc..5","1.2.3").HasValue&&!ModVersion.Compare("test","1.2.3").HasValue,"malformed version not ranked");
             Updates(Directory.CreateDirectory(Path.Combine(dir,"updates")).FullName);
             if(Environment.GetEnvironmentVariable("SPIRE_READONLY_TEST")=="1"){
                 var clone=Directory.CreateDirectory(Path.Combine(dir,"real")).FullName;
                 var prefs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STS2-ModManager");
-                foreach(var name in new[]{"library-v6.json","data.json","outfits.json"})if(File.Exists(Path.Combine(prefs,name)))File.Copy(Path.Combine(prefs,name),Path.Combine(clone,name));
+                foreach(var name in new[]{"library-v6.json","data.json","outfits.json","operations.log"})if(File.Exists(Path.Combine(prefs,name)))File.Copy(Path.Combine(prefs,name),Path.Combine(clone,name));
                 new Manager(clone).Smoke();
             }
             return 0;
@@ -304,6 +361,10 @@ public static class Checks {
         Test(Catalog.Load(p,false).All.Count==2,"downgrade needs review");
         File.WriteAllText(active,fresh);File.SetLastWriteTimeUtc(active,DateTime.UtcNow.AddHours(-4));
         Test(Catalog.Load(p,false).All.Count==2,"older incoming file needs review");
+        File.WriteAllText(off,prior.Replace("1.2.0","1.2.0-rc.41"));
+        File.SetLastWriteTimeUtc(off,DateTime.UtcNow.AddHours(-2));
+        File.WriteAllText(active,prior.Replace("1.2.0","1.2.0-rc.40"));
+        Test(Catalog.Load(p,false).All.Count==2,"newer timestamp cannot override RC downgrade");
     }
     static void Core(string dir) {
         var p=new Prefs{Game=dir};var local=Path.Combine(dir,"mods");

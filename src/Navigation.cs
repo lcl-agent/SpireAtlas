@@ -14,7 +14,7 @@ public partial class Manager {
         public double ListOffset,DetailOffset,NavOffset,StudioOffset;
     }
     readonly List<Page> past=new List<Page>(),future=new List<Page>();
-    bool IsDashboard {get{return section=="studio"||Editing||section=="presets";}}
+    bool IsDashboard {get{return section=="studio"||Editing||section=="presets"||InLogs;}}
     // A switch change may temporarily hide the selected row under an active filter.
     string[] hiddenSelection;
     Page Capture(){
