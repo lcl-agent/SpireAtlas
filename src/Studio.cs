@@ -91,7 +91,7 @@ public partial class Manager {
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var namebar=new DockPanel();
             DockIn(namebar,Label(hero,color,16,true),Dock.Left);
-            DockIn(namebar,Label(related.Any(m=>m.Dirty)?"待应用":outfits.Count+" 套可选",related.Any(m=>m.Dirty)?Gold:Muted,12),Dock.Left,12);
+            DockIn(namebar,Label(related.Any(m=>m.NeedsApply)?"待应用":outfits.Count+" 套可选",related.Any(m=>m.NeedsApply)?Gold:Muted,12),Dock.Left,12);
             body.Children.Add(namebar);
             int bodies=on.Count(HasActiveBody);
             string current=on.Count==0?"原版外观":string.Join("  +  ",on.Select(OutfitName));
@@ -111,16 +111,17 @@ public partial class Manager {
         box.Children.Add(Label("本次出发",Gold,17,true));box.Children.Add(Wrap("按当前计划统计，应用后生效。",Muted,12));
         var stats=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new Thickness(0,10,0,0)};
         foreach(var key in new[]{"已启用","待应用","需处理"}) {
-            int count=key=="已启用"?All.Count(x=>x.On):key=="待应用"?Dirty.Count:All.Count(x=>x.Issues.Count>0);
+            int count=key=="已启用"?All.Count(x=>x.On):key=="待应用"?ToApply.Count:All.Count(x=>x.Issues.Count>0);
             var col=new StackPanel();col.Children.Add(Label(count.ToString(),key=="已启用"?Green:count==0?Light:Gold,22,true));col.Children.Add(Wrap(key,Muted,12));
             var b=ButtonOf(col,()=>{if(key=="需处理")Review();else if(key=="待应用")Navigate("dirty");else{Navigate("all");filter="已启用";Draw();}});
             b.Padding=new Thickness(2);stats.Children.Add(b);
         }
         box.Children.Add(stats);Divider(box);
+        if(UpdateCount>0)ActionButton(box,"核对工坊更新  ·  "+UpdateCount+" 项",()=>Navigate("updates"));
         if(Dirty.Count>0){
             box.Children.Add(Label("改动预览",Light,14,true));
             foreach(var m in Dirty.OrderByDescending(x=>x.On)){
-                var line=ButtonOf(Label((m.On?"＋  ":"－  ")+m.Name,m.On?Green:Warn,12),()=>SetMods(new[]{m},m.Baseline));
+                var line=ButtonOf(Label((m.On==m.Original?"归档   ":m.On?"＋  ":"－  ")+m.Name,m.On==m.Original?Gold:m.On?Green:Warn,12),()=>SetMods(new[]{m},m.Baseline));
                 line.ToolTip="点击撤销此项 · "+m.Name;line.HorizontalContentAlignment=HorizontalAlignment.Left;line.Padding=new Thickness(3,6,3,6);box.Children.Add(line);
             }
             if(Report()!="")ActionButton(box,"核对提醒",Review);

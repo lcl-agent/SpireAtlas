@@ -110,7 +110,7 @@ public partial class Manager {
         var check=new Border{Width=19,Height=19,CornerRadius=new CornerRadius(5),BorderBrush=Ink(m.On?Green:"#596577"),BorderThickness=new Thickness(1),Background=Ink(m.On?"#26473F":"Transparent")};
         if(m.On){var t=Icon("\uE73E",Green,11);t.HorizontalAlignment=HorizontalAlignment.Center;check.Child=t;}
         DockIn(dock,check,Dock.Left);
-        DockIn(dock,Label(m.Issues.Count>0?"需核对":m.Dirty?m.On?"待启用":"待停用":m.On?"已启用":"已停用",m.Issues.Count>0?Warn:m.Dirty?Gold:m.On?Green:Muted,12),Dock.Right,4);
+        DockIn(dock,Label(m.Issues.Count>0?"需核对":m.NeedsApply?m.On==m.Original?"待归档":m.On?"待启用":"待停用":m.On?"已启用":"已停用",m.Issues.Count>0?Warn:m.NeedsApply?Gold:m.On?Green:Muted,12),Dock.Right,4);
         var label=Label(m.Name,m.On?Light:Muted);DockIn(dock,label,Dock.Left,12);
         var btn=ButtonOf(dock,()=>SetMods(new[]{m},!m.On));
         btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -194,17 +194,21 @@ public partial class Manager {
         }
         if(groups.Count==0)body.Children.Add(Wrap("在模组库里选中主体和组件，点击「批量操作 → 创建外观套装」。"));
         ActionButton(body,"在模组库中管理",()=>Navigate(related.Count==0?"all":"h:"+hero));
-        var delta=related.Where(m=>m.Dirty).OrderByDescending(x=>x.On).ToList();
+        var delta=related.Where(m=>m.NeedsApply).OrderByDescending(x=>x.On).ToList();
         box.Children.Add(Label("搭配预览",color,17,true));
-        box.Children.Add(Wrap("启用 "+delta.Count(m=>m.On)+" 项    ·    停用 "+delta.Count(m=>!m.On)+" 项"));
+        int archives=delta.Count(m=>m.On==m.Original);
+        box.Children.Add(Wrap("启用 "+delta.Count(m=>m.On&&!m.Original)+" 项    ·    停用 "+delta.Count(m=>!m.On&&m.Original)+" 项"+(archives==0?"":"    ·    仅归档 "+archives+" 项")));
         if(delta.Count>0){
             foreach(var m in delta) {
-                var row=ButtonOf(Wrap((m.On?"＋  ":"－  ")+m.Name,m.On?Green:Warn,12),()=>SetMods(new[]{m},m.Baseline));
-                row.Padding=new Thickness(2,1,2,1);row.HorizontalContentAlignment=HorizontalAlignment.Left;row.ToolTip="撤销此项";box.Children.Add(row);
+                string action=m.On==m.Original?"归档   ":m.On?"＋  ":"－  ";
+                var row=ButtonOf(Wrap(action+m.Name,m.On==m.Original?Gold:m.On?Green:Warn,12),()=>{
+                    if(m.Dirty)SetMods(new[]{m},m.Baseline);else FocusMod(m);
+                });
+                row.Padding=new Thickness(2,1,2,1);row.HorizontalContentAlignment=HorizontalAlignment.Left;row.ToolTip=m.Dirty?"还原此项开关":"在模组库查看工坊更新";box.Children.Add(row);
             }
-            ActionButton(box,"还原此角色",()=>{foreach(var m in related)m.On=m.Baseline;Draw();});
+            if(delta.Any(m=>m.Dirty))ActionButton(box,"还原此角色",()=>{foreach(var m in related)m.On=m.Baseline;Draw();});
         } else box.Children.Add(Wrap("这个角色的计划与磁盘一致。"));
-        if(Dirty.Count>delta.Count)ActionButton(box,"另有 "+(Dirty.Count-delta.Count)+" 项改动 · 查看全部",()=>Navigate("dirty"));
+        if(ToApply.Count>delta.Count)ActionButton(box,"另有 "+(ToApply.Count-delta.Count)+" 项改动 · 查看全部",()=>Navigate("dirty"));
         Divider(box);
         box.Children.Add(Label("兼容性提醒",Light,14,true));
         var shared=related.Where(m=>m.Bundle!=""&&HeroOf(m)!=""&&HeroOf(m)!=hero).ToList();

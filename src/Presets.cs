@@ -45,8 +45,8 @@ public partial class Manager {
         summary+="\n\n"+string.Join("\n",changes.Select(x=>(x.Value?"＋  ":"－  ")+x.Key.Name));
         if(!Confirm("载入  ·  "+name,summary,"载入计划"))return;
         foreach(var kv in changes)kv.Key.On=kv.Value;
-        Navigate(Dirty.Count>0?"dirty":"all");
-        Draw("已载入 · "+name+"    "+Dirty.Count+" 项待应用");
+        Navigate(ToApply.Count>0?"dirty":"all");
+        Draw("已载入 · "+name+"    "+ToApply.Count+" 项待应用");
     }
     void ManageGlobal(string key){
         switch(Pick(key,new[]{"重命名","用当前组合覆盖"})){
@@ -99,7 +99,7 @@ public partial class Manager {
         }
         if(looks.Count==0)body.Children.Add(Wrap(lookError??"在角色编辑页点击「保存搭配」，就可以在这里管理。"));
         box.Children.Add(Label("当前组合",Gold,17,true));
-        box.Children.Add(Wrap("计划启用 "+All.Count(x=>x.On)+" 个模组，"+Dirty.Count+" 项待应用。"));
+        box.Children.Add(Wrap("计划启用 "+All.Count(x=>x.On)+" 个模组，"+ToApply.Count+" 项待应用。"));
         ActionButton(box,"查看模组库",()=>Navigate("all"));ActionButton(box,"编辑角色搭配",()=>Navigate("studio"));
         Divider(box);box.Children.Add(Label("全局预设",Light,14,true));
         box.Children.Add(Wrap("记录所有模组的启用状态，包含筛选隐藏项。载入前会列出开关变化。"));

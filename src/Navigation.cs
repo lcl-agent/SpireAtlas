@@ -20,7 +20,7 @@ public partial class Manager {
     Page Capture(){
         var sc=ChildScroll(rows);
         return new Page{Key=section,Facet=p.Facet,Search=query.Text,Filter=filter,Sort=p.Sort,Title=Txt("Title").Text,
-            Selection=hiddenSelection??Selected.Select(m=>m.File).ToArray(),ListOffset=sc==null?0:sc.VerticalOffset,
+            Selection=hiddenSelection??Selected.Select(RowKey).ToArray(),ListOffset=sc==null?0:sc.VerticalOffset,
             DetailOffset=Find<ScrollViewer>("DetailScroll").VerticalOffset,NavOffset=Find<ScrollViewer>("NavScroll").VerticalOffset,
             StudioOffset=Find<ScrollViewer>("StudioScroll").VerticalOffset};
     }
@@ -28,6 +28,7 @@ public partial class Manager {
         stack.Add(page);if(stack.Count>80)stack.RemoveAt(0);
     }
     bool PageExists(string key) {
+        if(key.StartsWith("w:"))return All.Any(m=>m.Workshop==key.Substring(2));
         if(key.StartsWith("c:"))return Categories().Contains(key.Substring(2));
         if(key.StartsWith("b:"))return p.bundles.Values.Contains(key.Substring(2));
         return true;
@@ -55,15 +56,15 @@ public partial class Manager {
         }
         Visit(new Page{Key=target,Facet=next,Search="",Filter="全部状态",Sort=p.Sort,NavOffset=Find<ScrollViewer>("NavScroll").VerticalOffset});
     }
-    void Visit(Page page){
+    void Visit(Page page,string message=""){
         hiddenSelection=null;drawing=true;section=page.Key;p.Facet=page.Facet;p.Sort=page.Sort;filter=page.Filter;
         if(section=="studio"||section=="all")p.Start=section;
         if(section.StartsWith("c:")&&section.Contains("/"))p.Closed.Remove(section.Substring(2).Split('/')[0]);
         query.Text=page.Search;
-        rows.UnselectAll();Draw();
+        rows.UnselectAll();Draw(message);
         if(page.Selection!=null&&!IsDashboard){
             drawing=true;rows.UnselectAll();
-            foreach(ListBoxItem row in rows.Items)if(page.Selection.Contains(((Mod)row.Tag).File))row.IsSelected=true;
+            foreach(ListBoxItem row in rows.Items)if(page.Selection.Contains(RowKey((Mod)row.Tag),StringComparer.OrdinalIgnoreCase))row.IsSelected=true;
             if(rows.SelectedItems.Count<page.Selection.Length)hiddenSelection=page.Selection;
             if(rows.SelectedIndex<0&&page.Selection.Length>0&&shown.Count>0)rows.SelectedIndex=0;
             drawing=false;Details();

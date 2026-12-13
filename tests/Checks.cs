@@ -29,6 +29,10 @@ public partial class Manager {
             var selectedUpdate=All.First(x=>x.Previous!=null);
             if(selectedUpdate.Bundle!=""){Navigate("b:"+selectedUpdate.Bundle);Shot("local-bundle",1320,840);}
         }
+        var project=All.Where(m=>m.Workshop!="").GroupBy(m=>m.Workshop).OrderByDescending(g=>g.Count()).FirstOrDefault();
+        if(project!=null&&project.Count()>1){
+            OpenItem(project.First());Shot("local-project",1320,840);Shot("local-project-small",960,580);
+        }
         Navigate("t:文本与翻译");Shot("local-kinds",1320,840);
         Navigate("h:储君");Shot("local-heroes",1320,840);
         Presets();Shot("local-presets",1320,840);
@@ -95,6 +99,7 @@ public partial class Manager {
         second.On=true;Draw();
         Checks.Test(second.Issues.Any(x=>x.Contains("多套外观"))&&!extra.Issues.Any(x=>x.Contains("多套外观")),"only warn on competing bodies");
         Reload();Navigate("all");Navigate("updates");Navigate("studio");Browse(false);
+        Checks.Test(All.Count(x=>Match(x,"dirty"))==2,"pending view includes workshop actions");
         Shot("updates-small",960,580);Shot("updates",1320,840);
         Checks.Test(shown.Count==2&&UpdateCount==2&&Dirty.Count==0&&ToApply.Count==2,"one workshop row per pair");
         Checks.Test(Btn("Apply").IsEnabled&&Btn("Apply").Content.ToString().Contains("整理更新"),"batch action available");
@@ -104,11 +109,60 @@ public partial class Manager {
         }
         AnswerDialog(false);Checks.Test(!Apply()&&File.Exists(a)&&File.Exists(a+".off")&&File.Exists(b)&&File.Exists(b+".off"),"cancel workshop update");
         SetMods(new[]{All.Single(x=>x.File==b)},true);
+        query.Text="Shell";
+        Checks.Test(Preview().Contains("仅归档旧清单")&&Preview().Contains("当前列表之外的 1 项")&&Preview().Contains("Glow"),"preview names hidden changes and archive-only actions");
+        query.Clear();
         AnswerDialog(true);Checks.Test(Apply()&&!File.Exists(a)&&File.Exists(a+".off")&&File.Exists(b)&&!File.Exists(b+".off")&&UpdateCount==0,"mixed apply respects user override");
         AnswerDialog(true);Revert();
         Checks.Test(UpdateCount==2&&File.Exists(a)&&File.Exists(b+".off"),"undo whole update batch");
         AnswerDialog(true);Revert();
         Checks.Test(UpdateCount==0&&!File.Exists(a)&&File.Exists(b),"redo whole update batch");
+        CheckRescan(a,b);
+    }
+    void CheckRescan(string a,string b){
+        var other=Path.Combine(home,"mods","Other123456.json");
+        File.WriteAllText(other,Checks.Manifest("Other123456"));
+        Refresh();
+        var member=All.Single(x=>x.Key==a);
+        OpenItem(member);Shot("project",960,580);
+        Checks.Test(shown.Count==2&&Selected.Single()==member&&shown.All(x=>x.Workshop=="123456"),"project matches exact Workshop ID, not search text");
+        var group=Stack("Details").Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().First();
+        ((Button)group.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(shown.All(m=>!m.On)&&All.Single(x=>x.File==other).On&&Dirty.Count==1,"project toggle excludes unrelated mods");
+        StepPlan(-1);
+        Checks.Test(shown.Single(x=>x.Key==b).On&&!member.On,"undo project as one step");
+        query.Text="Shell";
+        Checks.Test(!Stack("Details").Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Any(),"no project-wide action when filtered");
+        query.Text="no-such-result";
+        Checks.Test(shown.Count==0&&Btn("Reset").Content.ToString().Contains("清除"),"filtered empty state explains reset");
+        Btn("Reset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(section=="w:123456"&&shown.Count==2,"clear filters stays in project");
+        query.Text="Shell";SetMods(new[]{member},true);
+        File.Copy(a+".off",a);
+        Refresh();
+        Checks.Test(query.Text=="Shell"&&Selected.Single().Key==a&&Selected.Single().On&&UpdateCount==1&&Dirty.Count==1&&ToApply.Count==1,"refresh preserves explicit enable across workshop rewrite without double counting");
+        StepPlan(-1);Checks.Test(!shown.Single().On,"undo survives refresh");
+        File.WriteAllText(Path.Combine(home,"mods","New.json"),Checks.Manifest("New"));
+        Refresh();StepPlan(1);
+        Checks.Test(shown.Single().On&&All.Single(x=>x.Id=="New").On,"redo survives added files and leaves new mod untouched");
+        File.Delete(a);File.WriteAllText(a+".off",Checks.Manifest("Replaced"));
+        AnswerDialog(false);Refresh();
+        Checks.Test(shown.Single().Id=="Shell"&&shown.Single().On,"cancel refresh retains unmatched plan");
+        AnswerDialog(false);Checks.Test(!Apply()&&File.Exists(a+".off")&&shown.Single().On,"apply stops when identity changes");
+        AnswerDialog(true);Refresh();
+        Checks.Test(Dirty.Count==0&&!All.Single(x=>x.Id=="Replaced").On,"changed identity cannot inherit an old switch");
+        Navigate("all");
+        SetMods(new[]{All.Single(x=>x.File==b)},false);
+        Navigate("dirty");
+        Stack("Details").Children.OfType<Button>().Single(x=>x.Content as string=="还原此项开关").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(Dirty.Count==0&&File.Exists(b),"restore one staged switch without touching disk");
+        StepPlan(-1);
+        Navigate("all");
+        File.WriteAllText(b,Checks.Manifest("Glow").Replace("1.2.0","1.2.2"));
+        AnswerDialog(false);Checks.Test(!Apply()&&File.Exists(b)&&Dirty.Single().Version=="1.2.2","concurrent download pauses write and preserves plan");
+        FocusMod(Dirty.Single());
+        AnswerDialog(true);Checks.Test(Apply()&&File.Exists(b+".off")&&Selected.Single().Key==b,"selection follows renamed manifest after apply");
+        AnswerDialog(true);Revert();Checks.Test(File.Exists(b)&&Selected.Single().File==b,"undo keeps the same selected mod");
     }
     public void CheckUI(){
         Console.WriteLine("Mods {0} enabled {1} categories {2} bundles {3} presets {4} notes {5} errors {6}",All.Count,All.Count(m=>m.On),p.categories.Count,p.bundles.Values.Distinct().Count(),p.presets.Count,p.notes.Count,Report());

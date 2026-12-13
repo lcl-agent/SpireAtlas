@@ -130,10 +130,12 @@ public partial class Manager {
     string Preview(){
         var lines=new List<string>();
         foreach(var m in ToApply.OrderByDescending(x=>x.Previous!=null)){
-            string label=m.On?"＋  启用    ":"－  停用    ";
+            string label=m.On==m.Original?"仅归档旧清单    ":m.On?"＋  启用    ":"－  停用    ";
             if(m.Previous!=null)label+="[工坊更新]  ";
             lines.Add(label+m.Name+"    "+m.Source+" "+m.Workshop);
         }
+        int outside=IsDashboard?0:ToApply.Except(shown).Count();
+        if(outside>0)lines.Insert(0,"包含当前列表之外的 "+outside+" 项，以下是全部改动。\n");
         return string.Join("\n",lines);
     }
     void Review(){
@@ -145,7 +147,7 @@ public partial class Manager {
         if(All.Any(x=>x.On&&x.Needs.Any(n=>!cat.Enabled(n.Id).Any())))opts.Add("补齐可用前置");
         if(All.Any(x=>x.Drift))opts.Add("恢复上次应用的开关");
         if(All.Any(x=>x.Drift))opts.Add("接受当前磁盘状态");
-        if(Dirty.Count>0)opts.Add("查看待应用项");
+        if(ToApply.Count>0)opts.Add("查看待应用项");
         if(All.Any(m=>m.Issues.Count>0))opts.Add("查看问题模组");
         if(cat.Errors.Count>0)opts.Add("设置与工具");
         var a=Pick("检查结果",opts,(report==""?"未发现清单冲突或缺失的必要前置。":report)+"\n\n待应用   "+ToApply.Count+"\n"+Preview());
@@ -157,8 +159,8 @@ public partial class Manager {
         if(a=="查看问题模组")Navigate("issue");
         if(a=="设置与工具")Settings();
     }
-    void Refresh(){if(CanReload())Reload();}
     bool Apply(){
+        if(!Rescan(true))return false;
         var pending=ToApply;
         if(pending.Count==0)return true;
         Data.RequireClosed();
@@ -177,11 +179,16 @@ public partial class Manager {
         if(updates>0)Draw("已整理 "+updates+" 项工坊更新  ·  可撤回");
         return true;
     }
+    static string RevertLine(Change c){
+        if(Path.GetFileName(c.To).Contains(".off.bak-"))return "归档旧清单    "+c.Name;
+        if(Path.GetFileName(c.From).Contains(".off.bak-"))return "恢复归档清单    "+c.Name;
+        return (c.To.EndsWith(".off",StringComparison.OrdinalIgnoreCase)?"－  停用    ":"＋  启用    ")+c.Name;
+    }
     void Revert(){
         if(Dirty.Count>0){if(CanReload()){foreach(var m in All)m.On=m.Baseline;Draw();}return;}
         var list=tx.Read(tx.Last).AsEnumerable().Reverse().Select(c=>c.Reverse()).ToList();
-        if(Confirm("撤回上次文件操作",string.Join("\n",list.Select(c=>c.Name+"  →  "+Path.GetFileName(c.To))),"撤回")){tx.Commit(list);foreach(var step in list){
-                if(step.From.Contains(".bak-")||step.To.Contains(".bak-"))continue;
+        if(Confirm("撤回上次文件操作",string.Join("\n",list.Select(RevertLine)),"撤回")){tx.Commit(list);foreach(var step in list){
+                if(Path.GetFileName(step.From).Contains(".off.bak-")||Path.GetFileName(step.To).Contains(".off.bak-"))continue;
                 string key=step.To.EndsWith(".off",StringComparison.OrdinalIgnoreCase)?step.From:step.To;
                 if(list.Any(x=>x.To.StartsWith(key+".off.bak-",StringComparison.OrdinalIgnoreCase)))p.Applied[key]=false;
                 else p.Applied.Remove(key);
@@ -200,10 +207,9 @@ public partial class Manager {
         Data.RequireClosed();
         if(File.Exists(tx.Pending)){Review();return;}
         if(!File.Exists(Path.Combine(p.Game,"SlayTheSpire2.exe"))){Settings();return;}
-        if(Dirty.Count==0)Reload();
         bool wasDirty=ToApply.Count>0;string previous=Report();
         if(!Apply())return;
-        Reload();
+        if(wasDirty&&!Rescan(true))return;
         if(UpdateCount>0){Navigate("updates");Info("工坊文件又有变化","请等待 Steam 下载结束，再刷新并整理更新。");return;}
         var report=Report();if(wasDirty&&report==previous)report="";
         if(report!=""&&!Confirm("启动前提醒",report,"仍然启动"))return;
@@ -255,7 +261,7 @@ public partial class Manager {
             if(dlg.ShowDialog(win)==true)File.WriteAllLines(dlg.FileName,new[]{"磁盘\t计划\t名称\tID\t版本\t来源\t分组\t套装\t备注"}.Concat(All.Select(m=>string.Join("\t",m.Original?"开":"关",m.On?"开":"关",m.Name,m.Id,m.Version,m.Source+" "+m.Workshop,m.Category,m.Bundle,m.Note))),Encoding.UTF8);
         }else if(a=="打开数据目录")Open(home);
         else if(a=="查看操作日志"){var log=Path.Combine(home,"operations.log");if(File.Exists(log))Open(log);else Info("操作日志","暂无文件操作记录。");}
-        else Info("尖塔衣橱  6.3","鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n开关反映清单状态。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
+        else Info("尖塔衣橱  6.4","鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新并保留可匹配的开关。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n开关反映清单状态。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
     }
 }
 }
