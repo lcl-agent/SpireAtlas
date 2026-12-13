@@ -7,9 +7,11 @@
    <Setter Property="Foreground" Value="#E1E6EE"/><Setter Property="Background" Value="#292F3A"/>
    <Setter Property="Padding" Value="14,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="BorderThickness" Value="0"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-    <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}" x:Name="Base">
-     <Grid><Border x:Name="Tint" CornerRadius="6" Margin="-4" /><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Grid>
-    </Border>
+    <Grid x:Name="Base">
+     <Border Background="{TemplateBinding Background}" CornerRadius="7"/>
+     <Border x:Name="Tint" CornerRadius="7" IsHitTestVisible="False"/>
+     <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+    </Grid>
     <ControlTemplate.Triggers>
      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Background" Value="#18FFFFFF"/></Trigger>
      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Base" Property="Opacity" Value=".65"/></Trigger>
@@ -19,6 +21,31 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="Button" x:Key="Plain" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="10,7"/></Style>
+  <!-- Navigation uses a single surface regardless of the text or indentation. -->
+  <Style TargetType="Button" x:Key="NavEntry" BasedOn="{StaticResource Plain}">
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Surface" CornerRadius="7" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value=".78"/></Trigger>
+       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value=".42"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+   <Style.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#252D38"/></Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style TargetType="Button" x:Key="NavCurrent" BasedOn="{StaticResource NavEntry}">
+   <Setter Property="Background" Value="#39332D"/>
+   <Style.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#463B2E"/></Trigger>
+   </Style.Triggers>
+  </Style>
   <Style TargetType="Button" x:Key="Icon" BasedOn="{StaticResource Plain}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="Width" Value="38"/></Style>
   <Style TargetType="Button" x:Key="Gold" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#EFC686"/><Setter Property="Foreground" Value="#241E17"/><Setter Property="FontWeight" Value="Bold"/></Style>
   <Style TargetType="TextBox"><Setter Property="Foreground" Value="#F4F5F8"/><Setter Property="CaretBrush" Value="#EAC487"/><Setter Property="Padding" Value="10,8"/><Setter Property="Background" Value="#10141A"/><Setter Property="BorderBrush" Value="#3D4654"/><Setter Property="SelectionBrush" Value="#A17D46"/></Style>

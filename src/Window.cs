@@ -119,9 +119,8 @@ public partial class Manager {
         var count=All.Count(x=>Match(x,key));
         DockIn(dock,Label(key=="studio"?Heroes.Length.ToString():count.ToString(),active?Gold:"#95A2B4",12),Dock.Right);
         var text=Label(title,fg,13,active);text.Margin=new Thickness(8,0,4,0);DockIn(dock,text,Dock.Left);
-        var b=ButtonOf(dock,()=>Navigate(key));b.Padding=new Thickness(sub?32:11,0,11,0);
+        var b=ButtonOf(dock,()=>Navigate(key),active?"NavCurrent":"NavEntry");b.Padding=new Thickness(sub?32:11,0,11,0);
         b.Height=sub?31:36;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        if(active)b.Background=Ink("#39332D");
         if(key.StartsWith("c:")||key.StartsWith("b:")) {
             b.ToolTip="右键管理 · 可将模组拖到这里";
             b.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;ManageGroup(key);};
