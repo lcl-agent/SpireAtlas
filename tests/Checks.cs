@@ -1,0 +1,174 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Controls;
+using System.IO.Compression;
+using System.Collections.Generic;
+namespace Spire {
+public partial class Manager {
+    void Shot(string name,int w,int h){
+        win.Width=w;win.Height=h;win.UpdateLayout();
+        var content=(FrameworkElement)win.Content;
+        content.Measure(new Size(w,h));content.Arrange(new Rect(0,0,w,h));content.UpdateLayout();
+        var bmp=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);bmp.Render(content);
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
+        using(var file=File.Create(Path.Combine("tests",name+".png")))encoder.Save(file);
+    }
+    public void Smoke(){
+        win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
+        Console.WriteLine("Local scan: {0} manifests, {1} planned on, {2} scan errors",All.Count,All.Count(x=>x.On),cat.Errors.Count);
+        Navigate("studio");Shot("local-home",1320,840);
+        var options=Outfits("储君");
+        OutfitMenu("储君");
+        if(options.Count>0)SelectLook("储君",options.OrderByDescending(g=>g.Count).First());
+        Shot("local-editor",1320,840);
+        foreach(var m in All)m.On=m.Original;
+        win.Close();
+    }
+    public void CheckUI(){
+        Console.WriteLine("Mods {0} enabled {1} categories {2} bundles {3} presets {4} notes {5} errors {6}",All.Count,All.Count(m=>m.On),p.categories.Count,p.bundles.Values.Distinct().Count(),p.presets.Count,p.notes.Count,Report());
+        win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
+        Navigate("studio");Shot("studio",1320,840);
+        OutfitMenu("储君");
+        Checks.Test(Dirty.Count==0,"open editor without changes");
+        var sets=Outfits("储君");
+        var chosen=sets.Single(g=>g.Count==4);
+        var plan=OutfitPlan(sets,chosen);
+        var extra=All.Single(x=>x.Id=="RegentFX");
+        Checks.Test(!plan.ContainsKey(extra)&&extra.On,"independent animation retained");
+        SelectLook("储君",chosen);
+        Checks.Test(Dirty.Count==5&&plan.All(k=>k.Key.On==k.Value)&&All.Where(m=>!plan.ContainsKey(m)).All(m=>!m.Dirty),"outfit switch scope");
+        Shot("editor",1320,840);Shot("editor-small",970,620);
+        var card=chosen.Single(x=>x.Id=="AmberCards");
+        SetMods(new[]{card},false);
+        Checks.Test(!card.On&&Dirty.Count==4,"individual components");
+        StepPlan(-1);Checks.Test(Dirty.Count==5&&card.On,"undo component");
+        StepPlan(-1);Checks.Test(Dirty.Count==0,"undo entire outfit");
+        StepPlan(1);Checks.Test(Dirty.Count==5,"redo entire outfit");
+        var look=new SavedLook{Hero="储君",Name="晨曦",Switches=ForHero("储君").ToDictionary(x=>x.Id,x=>x.On)};
+        UpdateLook(look,false);LoadLooks();
+        Checks.Test(looks.Count==1&&LookPlan(looks[0]).Count==6,"saved look roundtrip");
+        p.Heroes[card.Id]="铁甲战士";card.Bundle="";
+        Checks.Test(!LookPlan(looks[0]).ContainsKey(card),"do not apply a moved component");
+        p.Heroes.Remove(card.Id);card.Decorate(p);
+        StepPlan(-1);SetMods(new[]{card},true);
+        Checks.Test(!Btn("RedoPlan").IsEnabled&&Dirty.Count==1,"new edit drops redo branch");
+        StepPlan(-1);
+        SelectLook("储君",chosen);SetMods(new[]{card},false);
+        Shot("preview",1320,840);
+        var file=Path.Combine(home,"cover.png");File.Copy(@"tests\preview.png",file);
+        covers[CoverKey(chosen)]=file;Data.Write(CoverFile,covers);
+        images.Clear();LoadCovers();
+        Checks.Test(Cover(chosen)!=null&&Cover(sets.Single(g=>g.Count==1))==null,"local cover per outfit");
+        Draw();File.Delete(file);Checks.Test(Cover(chosen)==null,"missing cover fallback and no file lock");
+        covers.Clear();
+        Navigate("studio");Shot("plan",1320,840);
+        foreach(var m in All)m.On=m.Original;
+        Navigate("all");Shot("main",1320,840);
+        Shot("small",982,622);
+        if(All.Count>0){
+            var item=All.First();query.Text=item.Id;
+            Checks.Test(shown.Contains(item),"search");
+            SetMods(new[]{item},!item.On);
+            Navigate("dirty");Checks.Test(Dirty.Count==1&&shown.Count==1,"staging only");
+            item.On=item.Original;Navigate("all");
+            rows.SelectAll();Checks.Test(Selected.Count==All.Count,"multi-select");
+        }
+        win.Close();
+        var saved=Prefs.Load(home);Checks.Test(saved.cats.Count==p.cats.Count&&saved.presets.Count==p.presets.Count,"roundtrip");
+    }
+}
+public static class Checks {
+    public static void Test(bool pass,string title){if(!pass)throw new Exception(title);Console.WriteLine("PASS "+title);}
+    [STAThread] public static int Main(){
+        var dir=Path.Combine(Path.GetTempPath(),"spire-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
+        try {
+            new Application();
+            string fixture=Path.Combine(dir,"fixture");
+            Directory.CreateDirectory(fixture);Fixture(fixture);
+            new Manager(fixture,false).CheckUI();
+            Core(dir);
+            if(Environment.GetEnvironmentVariable("SPIRE_READONLY_TEST")=="1"){
+                var clone=Directory.CreateDirectory(Path.Combine(dir,"real")).FullName;
+                var prefs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STS2-ModManager");
+                foreach(var name in new[]{"library-v6.json","data.json","outfits.json"})if(File.Exists(Path.Combine(prefs,name)))File.Copy(Path.Combine(prefs,name),Path.Combine(clone,name));
+                new Manager(clone).Smoke();
+            }
+            return 0;
+        } catch(Exception e){Console.WriteLine(e);return 1;}
+        finally{Directory.Delete(dir,true);}
+    }
+    static string Manifest(string id,string deps="[]"){
+        return "{\"id\":\""+id+"\",\"name\":\""+id+"\",\"version\":\"1.2.0\",\"has_dll\":true,\"dependencies\":"+deps+"}";
+    }
+    static void Fixture(string dir){
+        var p=new Prefs{Game=dir};
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        var mods=Directory.CreateDirectory(Path.Combine(dir,"mods")).FullName;
+        p.categories.Add("角色外观",new List<string>{"储君","铁甲战士"});
+        p.categories.Add("卡面与图标",new List<string>());
+        p.categories.Add("特效动画",new List<string>());
+        p.Closed.Add("角色外观");
+        string[] ids={"NightRegent","AmberRegent","AmberCards","AmberIcons","AmberText","RegentFX","IroncladGlass","Common"};
+        string[] names={"夜幕王冠","琥珀王庭 · 外观","琥珀王庭 · 卡面","琥珀王庭 · 图标","琥珀王庭 · 文本","星芒 · 战斗动画","赤铜之铠","通用工具"};
+        for(int i=0;i<ids.Length;i++){
+            string id=ids[i];var data=Manifest(id).Replace("\"name\":\""+id+"\"","\"name\":\""+names[i]+"\"");
+            File.WriteAllText(Path.Combine(mods,id+".json"+(i>=1&&i<=4?".off":"")),data);
+            if(i<=1)p.cats[id]="角色外观/储君";
+            if(i>=1&&i<=4)p.bundles[id]="琥珀王庭";
+            if(i>=2&&i<=4)p.cats[id]="卡面与图标";
+        }
+        p.cats["RegentFX"]="特效动画";p.cats["IroncladGlass"]="角色外观/铁甲战士";
+        p.stars["Common"]=true;p.Save(dir);
+    }
+    static void Core(string dir) {
+        var p=new Prefs{Game=dir};var local=Path.Combine(dir,"mods");
+        Directory.CreateDirectory(local);
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        var a=Path.Combine(local,"A.json");var b=Path.Combine(local,"B.json.off");
+        File.WriteAllText(a,Manifest("A","[{\"id\":\"B\",\"min_version\":\"1.1.0\"}]"));
+        File.WriteAllText(b,Manifest("B","[\"A\"]"));
+        File.WriteAllText(Path.Combine(local,"preferences.json"),"{\"id\":\"config\"}");
+        var cat=Catalog.Load(p,false);
+        Test(cat.All.Count==2&&cat.All.Single(x=>x.Id=="A").Issues.Count==1,"scan and missing dependency");
+        Test(Catalog.Older("v1.2.3","1.2.4")&&!Catalog.Older("1.2.4","1.2.3"),"minimum versions");
+        Test(cat.Fix()==1&&cat.Fix()==0,"recursive dependency / cycle");
+        var profile=Path.Combine(dir,"account");Directory.CreateDirectory(profile);
+        var settings=Path.Combine(profile,"settings.save");
+        File.WriteAllText(settings,"{\"mod_settings\":{\"mods_enabled\":false,\"mod_list\":[{\"id\":\"A\",\"source\":\"mods_directory\",\"is_enabled\":false}]}}");
+        cat.ReadNative(dir);Test(cat.NativeDisabled&&cat.All.Single(x=>x.Id=="A").NativeOff,"native disabled");
+        var tx=new Transactions(dir,p);
+        var moves=cat.All.OrderBy(x=>x.Id).Select(Change.Toggle).ToList();
+        using(var locked=new FileStream(b,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            try{tx.Commit(moves);}catch(IOException){}
+            Test(File.Exists(a)&&File.Exists(b)&&!File.Exists(tx.Pending)&&!File.Exists(a+".off"),"mid-batch failure rollback");
+        }
+        tx.Commit(moves);Test(File.Exists(a+".off")&&!File.Exists(b),"commit");
+        tx.Commit(tx.Read(tx.Last).Select(x=>x.Reverse()).ToList());Test(File.Exists(a)&&File.Exists(b),"undo");
+        Data.Write(tx.Pending,moves);File.Move(a,a+".off");tx.Recover();Test(File.Exists(a)&&!File.Exists(tx.Pending),"crash recovery");
+        File.WriteAllText(b,Manifest("C"));try{tx.Commit(moves);}catch(IOException){}
+        Test(File.Exists(a)&&File.Exists(b),"stale batch rejected");
+        File.WriteAllText(b,Manifest("B"));File.WriteAllText(b.Substring(0,b.Length-4),Manifest("B"));
+        cat=Catalog.Load(p,false);var pair=cat.All.Single(x=>x.File==b);
+        Test(pair.Pair&&cat.All.Count==3,"paired files retained");
+        tx.Commit(new List<Change>{Change.Archive(pair)});Test(!File.Exists(b),"non-destructive archive");
+        tx.Commit(tx.Read(tx.Last).Select(x=>x.Reverse()).ToList());Test(File.Exists(b),"restore archive");
+        foreach(var bad in new[]{true,false}) {
+            string zip=Path.Combine(dir,bad?"bad.zip":"ok.zip");
+            using(var archive=ZipFile.Open(zip,ZipArchiveMode.Create)){
+                using(var writer=new StreamWriter(archive.CreateEntry(bad?"../escape.json":"Example/D.json").Open()))writer.Write(Manifest("D"));
+            }
+            if(!bad){
+                var token=new System.Threading.CancellationTokenSource();
+                try{Package.Install(zip,dir,cat.All,mods=>true,n=>token.Cancel(),token.Token);}catch(OperationCanceledException){}
+                Test(!Directory.Exists(Path.Combine(local,"ok"))&&!Directory.GetDirectories(dir,".spire-*").Any(),"cancel cleans staging");
+            }
+            try{Package.Install(zip,dir,cat.All,mods=>true);}catch(IOException){if(!bad)throw;}
+            Test(bad?!File.Exists(Path.Combine(dir,"escape.json")):File.Exists(Path.Combine(local,@"ok\Example\D.json.off")),bad?"zip containment":"disabled installation");
+        }
+    }
+}
+}

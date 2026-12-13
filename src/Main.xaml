@@ -1,0 +1,112 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="尖塔衣橱 · 杀戮尖塔 2 模组管理器 6.1" Background="#12161C" Foreground="#EEF0F4" FontFamily="Microsoft YaHei UI" FontSize="13"
+ WindowStartupLocation="CenterScreen" WindowStyle="None" MinWidth="960" MinHeight="580" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display" AllowDrop="True">
+ <WindowChrome.WindowChrome><WindowChrome CaptionHeight="42" ResizeBorderThickness="6" GlassFrameThickness="0" CornerRadius="0"/></WindowChrome.WindowChrome>
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Foreground" Value="#E1E6EE"/><Setter Property="Background" Value="#292F3A"/>
+   <Setter Property="Padding" Value="14,8"/><Setter Property="Cursor" Value="Hand"/><Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}" x:Name="Base">
+     <Grid><Border x:Name="Tint" CornerRadius="6" Margin="-4" /><ContentPresenter VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Grid>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tint" Property="Background" Value="#18FFFFFF"/></Trigger>
+     <Trigger Property="IsPressed" Value="True"><Setter TargetName="Base" Property="Opacity" Value=".65"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Base" Property="Opacity" Value=".42"/></Trigger>
+     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tint" Property="Background" Value="#33DDC492"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" x:Key="Plain" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="Transparent"/><Setter Property="Padding" Value="10,7"/></Style>
+  <Style TargetType="Button" x:Key="Icon" BasedOn="{StaticResource Plain}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="Width" Value="38"/></Style>
+  <Style TargetType="Button" x:Key="Gold" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#EFC686"/><Setter Property="Foreground" Value="#241E17"/><Setter Property="FontWeight" Value="Bold"/></Style>
+  <Style TargetType="TextBox"><Setter Property="Foreground" Value="#F4F5F8"/><Setter Property="CaretBrush" Value="#EAC487"/><Setter Property="Padding" Value="10,8"/><Setter Property="Background" Value="#10141A"/><Setter Property="BorderBrush" Value="#3D4654"/><Setter Property="SelectionBrush" Value="#A17D46"/></Style>
+  <Style TargetType="ScrollBar"><Setter Property="Width" Value="6"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Margin="1" Background="#384351" CornerRadius="4"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Style>
+  <Style TargetType="ListBoxItem">
+   <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Foreground" Value="#E8EDF4"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+    <Border x:Name="Item" Background="Transparent" BorderBrush="#252A33" BorderThickness="0,0,0,1" CornerRadius="5"><Grid><Border Name="Mark" Width="3" Margin="0,9" HorizontalAlignment="Left" CornerRadius="2"/><ContentPresenter/></Grid></Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Item" Property="Background" Value="#202630"/></Trigger>
+     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Item" Property="Background" Value="#302C27"/><Setter TargetName="Mark" Property="Background" Value="#EFC686"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+ </Window.Resources>
+ <Border Name="Frame" Background="#12161C" BorderThickness="1" BorderBrush="#333A46">
+ <Grid Name="Shell">
+  <Grid.ColumnDefinitions><ColumnDefinition Name="NavWidth" Width="214"/><ColumnDefinition/><ColumnDefinition Width="296" Name="SideWidth"/></Grid.ColumnDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="56"/><RowDefinition/><RowDefinition Height="68"/></Grid.RowDefinitions>
+  <Border Grid.RowSpan="3" Background="#191E26" BorderThickness="0,0,1,0" BorderBrush="#2B313B">
+   <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="136"/><RowDefinition/><RowDefinition Height="54"/></Grid.RowDefinitions>
+    <Grid ClipToBounds="True">
+     <Viewbox Stretch="Fill"><Canvas Width="214" Height="136">
+      <Rectangle Width="214" Height="136"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint=".9,1"><GradientStop Color="#232634"/><GradientStop Color="#433847" Offset=".54"/><GradientStop Color="#AD7451" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+      <Ellipse Canvas.Left="120" Canvas.Top="24" Width="82" Height="82" Stroke="#66F2C792"/>
+      <Ellipse Canvas.Left="129" Canvas.Top="33" Width="64" Height="64" Fill="#F4C686"/>
+      <Path Fill="#AF7657" Data="M88 102 L138 73 146 82 163 75 177 78 204 57 214 64 214 136 0 136Z"/>
+      <Path Fill="#624854" Data="M2 112 L54 81 74 85 99 69 115 86 124 83 165 109 193 83 202 86 214 75 214 136 0 136Z"/>
+      <Path Fill="#302B38" Data="M0 92 L24 85 33 91 50 84 68 101 86 89 107 104 114 91 129 97 136 72 140 89 144 58 147 70 151 45 154 54 160 9 163 33 166 30 165 48 170 45 168 65 173 57 175 80 180 67 183 95 192 97 214 84 214 136 0 136Z"/>
+      <Path Fill="#F2BF78" Data="M159 40 L161 32 161 42 159 46Z M154 62 L156 54 156 62 154 65Z M164 72 L165 62 166 70Z M35 19 L36 22 39 23 36 24 35 27 34 24 31 23 34 22Z M101 31 L102 34 105 35 102 36 101 39 100 36 97 35 100 34Z M191 14 L192 17 195 18 192 19 191 22 190 19 187 18 190 17Z"/>
+      <Path Fill="#191E26" Data="M0 101 L19 94 48 106 59 102 86 114 100 105 121 112 133 101 141 102 154 87 161 91 169 86 178 104 187 102 197 108 214 96 214 136 0 136Z"/>
+      <Rectangle Width="140" Height="136"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#E6191E26"/><GradientStop Color="#00191E26" Offset="1"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+     </Canvas></Viewbox>
+     <StackPanel VerticalAlignment="Center" Margin="20,10,0,0"><TextBlock Text="尖塔衣橱" FontSize="20" FontWeight="Bold" Foreground="#FFE2B5"/><TextBlock Text="杀戮尖塔 2   /   6.1" Margin="1,6,0,0" Foreground="#E8DBCD" FontSize="12"/></StackPanel>
+    </Grid>
+    <ScrollViewer Name="NavScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Nav" Margin="12,2,8,12"/></ScrollViewer>
+    <DockPanel Grid.Row="2" Margin="12,8"><Button Name="Settings" Style="{StaticResource Plain}" Content="设置与工具"/><TextBlock Name="GameVer" Foreground="#929DAC" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0" FontSize="12"/></DockPanel>
+   </Grid>
+  </Border>
+  <DockPanel Grid.Column="1" Grid.ColumnSpan="2" Margin="22,0,9,0">
+   <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+    <Button Name="UndoPlan" Style="{StaticResource Icon}" Content="&#xE7A7;" ToolTip="撤销  Ctrl+Z"/>
+    <Button Name="RedoPlan" Style="{StaticResource Icon}" Content="&#xE7A6;" ToolTip="重做  Ctrl+Y"/>
+    <Button Name="Refresh" Style="{StaticResource Icon}" Content="&#xE72C;" ToolTip="刷新  F5"/>
+    <Button Name="Import" Style="{StaticResource Plain}" Content="安装 ZIP" ToolTip="也可将 ZIP 拖到窗口"/>
+    <Button Name="Presets" Style="{StaticResource Plain}" Content="模组预设  ▾"/>
+    <Border Width="1" Height="18" Background="#343B45" Margin="12,0"/>
+    <Button Name="Min" Style="{StaticResource Icon}" Content="&#xE921;" FontSize="12"/>
+    <Button Name="Max" Style="{StaticResource Icon}" Content="&#xE922;" FontSize="12"/>
+    <Button Name="Exit" Style="{StaticResource Icon}" Content="&#xE8BB;" FontSize="12"/>
+   </StackPanel>
+   <TextBlock Name="Title" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
+  <Grid Name="LibraryView" Grid.Row="1" Grid.Column="1" Margin="20,8,18,0">
+   <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="49"/><RowDefinition/></Grid.RowDefinitions>
+   <DockPanel>
+    <Button Name="Filter" Content="全部状态  ▾" DockPanel.Dock="Right" Margin="10,0,0,0"/>
+    <Button Name="Sort" Style="{StaticResource Icon}" Content="&#xE8CB;" ToolTip="排序" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+    <Border Background="#1D232C" CornerRadius="8" BorderBrush="#323A46" BorderThickness="1"><DockPanel Margin="12,0,6,0">
+     <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" Foreground="#98A6BA" VerticalAlignment="Center"/>
+     <Button Name="Clear" DockPanel.Dock="Right" Style="{StaticResource Plain}" Content="×" FontSize="16"/>
+     <Grid><TextBlock Name="Hint" Text="搜索名称、备注或 ID    Ctrl+F" Foreground="#8995A7" VerticalAlignment="Center" Margin="11,0,0,0" TextTrimming="CharacterEllipsis"/><TextBox Name="Query" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"/></Grid>
+    </DockPanel></Border>
+   </DockPanel>
+   <DockPanel Grid.Row="1">
+    <Button Name="Batch" Style="{StaticResource Plain}" Content="批量操作  ▾" DockPanel.Dock="Right"/>
+    <Button Name="SelectAll" Style="{StaticResource Plain}" Content="全选" DockPanel.Dock="Right"/>
+    <TextBlock Name="Stats" FontSize="12" VerticalAlignment="Center" Foreground="#A5B1C2" TextTrimming="CharacterEllipsis"/>
+   </DockPanel>
+   <ListBox Name="Rows" Grid.Row="2" Background="Transparent" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False"/>
+   <StackPanel Grid.Row="2" Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center"><TextBlock Name="EmptyText" Foreground="#AEB9C8" FontSize="15" Margin="0,0,0,14"/><Button Name="Reset" Content="返回全部模组"/></StackPanel>
+  </Grid>
+  <Grid Grid.Row="1" Grid.Column="1" Name="Studio" Margin="20,8,18,10">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <StackPanel Name="StudioTop"/>
+    <ScrollViewer Name="StudioScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Looks"/></ScrollViewer>
+  </Grid>
+  <Border Grid.Row="1" Grid.Column="2" Margin="0,8,16,12" Background="#1B2029" CornerRadius="12" BorderThickness="1" BorderBrush="#2D3540">
+   <ScrollViewer Name="DetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Details" Margin="17,18,14,18"/></ScrollViewer>
+  </Border>
+  <Border Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Background="#191E26" BorderBrush="#2C333D" BorderThickness="0,1,0,0">
+   <DockPanel Margin="20,13,18,13">
+    <Button DockPanel.Dock="Right" Name="Launch" Style="{StaticResource Gold}" Width="136" FontSize="14"><StackPanel Orientation="Horizontal"><Path Fill="#2D2316" Data="M0 0 L10 6 0 12Z" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="启动游戏"/></StackPanel></Button>
+    <Button DockPanel.Dock="Right" Name="Apply" Width="120" Margin="0,0,12,0" Content="应用更改"/>
+    <Button DockPanel.Dock="Right" Name="Revert" Margin="0,0,12,0" Style="{StaticResource Plain}" Content="撤销"/>
+    <Button Name="Status" Style="{StaticResource Plain}" HorizontalContentAlignment="Left" Padding="2,6" ToolTip="查看诊断和待应用更改"><TextBlock Name="StatusText" TextTrimming="CharacterEllipsis"/></Button>
+   </DockPanel>
+  </Border>
+ </Grid></Border>
+</Window>

@@ -1,0 +1,140 @@
+using System;
+using System.Linq;
+using System.IO;
+using System.IO.Compression;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+namespace Spire {
+public class Change {
+    public string From,To,Hash,Name;
+    public Change Reverse(){return new Change{From=To,To=From,Hash=Hash,Name=Name};}
+    public static Change Toggle(Mod m) {
+        if(m.Pair)throw new IOException("请先归档并存的旧清单 · "+m.Name);
+        return new Change{From=m.File,To=m.Original?m.File+".off":m.Key,Hash=m.Hash,Name=m.Name};
+    }
+    public static Change Archive(Mod off) {
+        if(off.Original || !off.Pair)throw new IOException("找不到对应的停用清单");
+        return new Change{From=off.File,To=off.File+".bak-"+Guid.NewGuid().ToString("N"),Hash=off.Hash,Name=off.Name};
+    }
+}
+public class Transactions {
+    readonly string dir,local,workshop;
+    public string Pending,Last;
+    public Transactions(string folder,Prefs p) {
+        dir=folder;local=string.IsNullOrEmpty(p.Game)?"":Path.Combine(p.Game,"mods");workshop=p.Workshop;
+        Pending=Path.Combine(dir,"pending.json");Last=Path.Combine(dir,"last.json");
+    }
+    void Validate(Change c) {
+        string root=Data.Under(c.From,local)?local:Data.Under(c.From,workshop)?workshop:null;
+        if(root==null || !Data.Under(c.To,root) || !Data.Same(Path.GetDirectoryName(c.From),Path.GetDirectoryName(c.To)) ||
+            !Regex.IsMatch(c.From,@"\.json(\.off(\.bak-[0-9a-f]{32})?)?$",RegexOptions.IgnoreCase) ||
+            !(Data.Same(c.To,c.From+".off")||Data.Same(c.From,c.To+".off")||
+              Regex.IsMatch(c.To,"^"+Regex.Escape(c.From)+@"\.bak-[a-f0-9]{32}$")||
+              Regex.IsMatch(c.From,"^"+Regex.Escape(c.To)+@"\.bak-[a-f0-9]{32}$")))
+            throw new IOException("清单路径不符 · "+c.From);
+        for(var d=Path.GetDirectoryName(c.From);d!=null;d=Path.GetDirectoryName(d)) {
+            if(Data.Link(d))throw new IOException("无法在链接目录内改名 · "+d);
+            if(Data.Same(d,root.TrimEnd('\\')))break;
+        }
+    }
+    void Check(Change c) {
+        Validate(c);
+        if(!File.Exists(c.From)||File.Exists(c.To)||Directory.Exists(c.To)||Data.Link(c.From)||Data.Hash(c.From)!=c.Hash)
+            throw new IOException("文件已变化或目标已存在，请刷新后核对。\n"+c.From);
+    }
+    public List<Change> Read(string path) {
+        var changes=Data.Json().Deserialize<List<Change>>(File.ReadAllText(path));
+        if(changes==null||changes.Count==0)throw new IOException("操作记录为空");
+        foreach(var c in changes)Validate(c);
+        return changes;
+    }
+    public void Log(string message) {
+        try { File.AppendAllText(Path.Combine(dir,"operations.log"),DateTime.Now.ToString("[yyyy-MM-dd HH:mm:ss] ")+message+Environment.NewLine); } catch(IOException){} catch(UnauthorizedAccessException){}
+    }
+    public void Recover() {
+        Data.RequireClosed();
+        var errors=new List<string>();
+        foreach(var c in Read(Pending).AsEnumerable().Reverse()) {
+            try {
+                if(File.Exists(c.From)){Check(c);continue;}
+                Check(c.Reverse()); File.Move(c.To,c.From);
+            } catch(Exception e){errors.Add(e.Message);}
+        }
+        if(errors.Count>0)throw new IOException("未能完整回滚，已保留恢复记录。\n"+string.Join("\n",errors));
+        File.Delete(Pending); Log("已回滚未完成的操作");
+    }
+    public void Commit(List<Change> changes) {
+        Data.RequireClosed();
+        if(File.Exists(Pending))throw new IOException("请先恢复未完成的操作。");
+        if(changes.Count==0)return;
+        foreach(var c in changes)Check(c);
+        Data.Write(Pending,changes);
+        try {
+            foreach(var c in changes) {Check(c);File.Move(c.From,c.To);}
+            if(File.Exists(Last))File.Replace(Pending,Last,Last+".bak");
+            else File.Move(Pending,Last);
+        } catch(Exception e) {
+            Log("操作中断 "+e.Message);
+            Recover();throw new IOException("更改失败，已回滚。\n"+e.Message,e);
+        }
+        foreach(var c in changes)Log(c.From+" → "+Path.GetFileName(c.To));
+    }
+}
+
+// Unpack outside mods. Only the final directory rename exposes the disabled package to the game.
+public static class Package {
+    const long Limit=1024L*1024*1024;
+    public static string Install(string zip,string game,List<Mod> current,Func<List<Mod>,bool> confirm, Action<int> progress=null, System.Threading.CancellationToken stop=default(System.Threading.CancellationToken)) {
+        Data.RequireClosed();
+        if(!File.Exists(Path.Combine(game,"SlayTheSpire2.exe")))throw new IOException("请先选择游戏目录");
+        string mods=Path.Combine(game,"mods"),stage=Path.Combine(game,".spire-"+Guid.NewGuid().ToString("N"));
+        string target=Path.Combine(mods,Path.GetFileNameWithoutExtension(zip));
+        if(!Data.Under(target,mods)||Directory.Exists(target)||File.Exists(target))throw new IOException("目标目录已存在或名称无效，未覆盖文件。");
+        if(Directory.Exists(mods)&&Data.Link(mods))throw new IOException("无法安装到链接目录");
+        Directory.CreateDirectory(stage);
+        try {
+            long total=0;
+            using(var archive=ZipFile.OpenRead(zip)) {
+                if(archive.Entries.Count>10000)throw new IOException("压缩包内文件过多");
+                long expected=archive.Entries.Sum(entry=>entry.Length);
+                if(expected>Limit)throw new IOException("解压后文件超过 1 GB 上限");
+                int percent=-1;
+                foreach(var entry in archive.Entries) {
+                    stop.ThrowIfCancellationRequested();
+                    string name=entry.FullName.Replace('/','\\');
+                    if(Path.IsPathRooted(name)||name.Contains(":")||name.Split('\\').Any(n=>n==".."||n=="."||n.EndsWith(" ")||n.EndsWith(".")))
+                        throw new IOException("无效路径 · "+name);
+                    string path=Path.GetFullPath(Path.Combine(stage,name));
+                    if(!Data.Under(path,stage))throw new IOException("路径超出安装范围");
+                    if(name.EndsWith("\\"))continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    using(var input=entry.Open())
+                    using(var output=new FileStream(path,FileMode.CreateNew,FileAccess.Write)) {
+                        byte[] buffer=new byte[65536];int n;
+                        while((n=input.Read(buffer,0,buffer.Length))>0) {
+                            total+=n;if(total>Limit)throw new IOException("仅支持解压后不超过 1 GB 的压缩包");
+                            stop.ThrowIfCancellationRequested();
+                            output.Write(buffer,0,n);
+                            int value=(int)(total*100/Math.Max(1L,expected));
+                            if(progress!=null&&value!=percent){percent=value;progress(value);}
+                        }
+                    }
+                }
+            }
+            var cat=new Catalog();cat.Scan(stage,stage,false);
+            if(cat.Errors.Count>0 || cat.All.Count==0)throw new IOException("无法识别完整的模组清单。\n"+string.Join("\n",cat.Errors));
+            foreach(var m in cat.All) {
+                if(current.Any(x=>Data.Same(x.Id,m.Id)) || cat.All.Count(x=>Data.Same(x.Id,m.Id))>1)
+                    throw new IOException("模组 ID 重复，未安装 · "+m.Id);
+                if(m.Original)File.Move(m.File,m.File+".off");
+            }
+            stop.ThrowIfCancellationRequested();
+            if(!confirm(cat.All))return null;
+            stop.ThrowIfCancellationRequested();
+            Data.RequireClosed();
+            Directory.CreateDirectory(mods);
+            Directory.Move(stage,target);return target;
+        } finally {if(Directory.Exists(stage))Directory.Delete(stage,true);}
+    }
+}
+}
