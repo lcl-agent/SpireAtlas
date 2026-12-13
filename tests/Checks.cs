@@ -119,10 +119,12 @@ public partial class Manager {
         AnswerDialog(true);Checks.Test(Apply()&&!File.Exists(a)&&File.Exists(a+".off")&&File.Exists(b)&&!File.Exists(b+".off")&&UpdateCount==0,"mixed apply respects user override");
         AnswerDialog(true);Revert();
         Checks.Test(UpdateCount==2&&File.Exists(a)&&File.Exists(b+".off"),"undo whole update batch");
+        Checks.Test(Btn("Revert").Content.ToString()=="重做上次","file undo becomes redo");
         AnswerDialog(true);Revert();
         Checks.Test(UpdateCount==0&&!File.Exists(a)&&File.Exists(b),"redo whole update batch");
         CheckRescan(a,b);
         CheckLogsAndWatch(a,b);
+        CheckProtection(a,b);
     }
     void CheckRescan(string a,string b){
         var other=Path.Combine(home,"mods","Other123456.json");
@@ -169,6 +171,70 @@ public partial class Manager {
         AnswerDialog(true);Checks.Test(Apply()&&File.Exists(b+".off")&&Selected.Single().Key==b,"selection follows renamed manifest after apply");
         AnswerDialog(true);Revert();Checks.Test(File.Exists(b)&&Selected.Single().File==b,"undo keeps the same selected mod");
     }
+    void CheckProtection(string a,string b){
+        var manual=File.ReadAllText(tx.Last);
+        var now=DateTime.UtcNow;
+        Checks.Test(p.WorkshopGuard==0&&Protectable().Count==0,"guard opt-in only");
+        // The previous manual undo cleared the recorded intent. Simulate an explicit prior disable.
+        p.Applied[a]=false;Reload();
+        SetGuard(1);
+        Checks.Test(Protectable().Count==0,"identical mode excludes version change");
+        SetGuard(2);
+        Checks.Test(Protectable().Single().Key==a&&Prefs.Load(home).WorkshopGuard==2,"verified RC upgrade allowed and preference persisted");
+        p.Applied.Remove(a);Checks.Test(Protectable().Count==0,"unknown intent never auto-disabled");
+        p.Applied[a]=true;Reload();Checks.Test(Protectable().Count==0,"previous enable respected");
+        p.Applied[a]=false;Reload();
+        var glow=All.Single(x=>x.Key==b);
+        glow.On=false;Checks.Test(Protectable().Count==0,"manual edits pause protection");glow.On=true;
+        glow.Needs.Add(new Need{Id="Star",Min=""});
+        Checks.Test(Protectable().Count==0,"do not break enabled dependents");
+        Reload();
+        cat.Errors.Add("partial");Checks.Test(Protectable().Count==0,"partial scan suppresses protection");
+        Reload();
+        var duplicate=Path.Combine(home,"mods","Duplicate.json.off");
+        File.WriteAllText(duplicate,Checks.Manifest("Star"));Reload();
+        Checks.Test(Protectable().Count==0,"duplicate ID suppresses protection");
+        File.Delete(duplicate);Reload();
+        ProtectAfterScan(now,true);ProtectAfterScan(now.AddSeconds(10),true);
+        Checks.Test(File.Exists(a)&&guardWaiting&&candidate==null,"no writes in game");
+        ProtectAfterScan(now.AddSeconds(11),false);
+        ProtectAfterScan(now.AddSeconds(12),false);
+        Checks.Test(File.Exists(a)&&!File.Exists(tx.GuardLast),"wait for stable download after exit");
+        ProtectAfterScan(now.AddSeconds(15),false);
+        Checks.Test(!File.Exists(a)&&File.Exists(b)&&Mod.Parse(a+".off","123456").Version.EndsWith("41"),"auto-disable updated file only");
+        Checks.Test(manual==File.ReadAllText(tx.Last)&&CanUndoGuard&&!File.Exists(tx.Pending),"manual undo preserved by separate guard receipt");
+        Navigate("operations");Shot("protected",960,580);
+        AnswerDialog(true);UndoGuard();
+        Checks.Test(File.Exists(a)&&File.Exists(a+".off")&&p.WorkshopGuard==0&&!CanUndoGuard&&manual==File.ReadAllText(tx.Last),"undo guard pauses auto-reapply and preserves manual receipt");
+        File.WriteAllText(a,File.ReadAllText(a+".off"));Reload();
+        SetGuard(1);
+        Checks.Test(Protectable().Single().Key==a,"identical re-download eligible");
+        ProtectAfterScan(now,false);
+        File.WriteAllText(a,Checks.Manifest("Different"));
+        ProtectAfterScan(now.AddSeconds(4),false);
+        Checks.Test(File.Exists(a)&&File.Exists(a+".off")&&!File.Exists(tx.Pending)&&blocked!=null,"hash revalidated before transaction");
+        File.Delete(a);Reload();SetGuard(1);Navigate("all");
+        File.Copy(a+".off",a);monitor.Start();
+        var frame=new System.Windows.Threading.DispatcherFrame();
+        var timeout=DateTime.UtcNow.AddSeconds(16);
+        var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(100)};
+        timer.Tick+=(s,e)=>{if(!File.Exists(a)||DateTime.UtcNow>timeout)frame.Continue=false;};
+        timer.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);timer.Stop();monitor.Stop();
+        Checks.Test(!File.Exists(a)&&File.Exists(a+".off")&&UpdateCount==0&&CanUndoGuard&&File.Exists(b),"watcher restores identical re-download without manual refresh");
+        Checks.Test(win.OwnedWindows.Count==0&&Txt("NoticeText").Text.Contains("已恢复"),"successful guard is non-blocking");
+        File.Copy(a+".off",a);Refresh();
+        ProtectAfterScan(DateTime.UtcNow,false);ProtectAfterScan(DateTime.UtcNow.AddSeconds(5),false);
+        Checks.Test(File.Exists(a)&&Txt("NoticeText").Text.Contains("手动确认"),"rapid rewrite loop paused");
+        File.Delete(a+".off");SetGuard(1);Refresh();
+        Checks.Test(Protectable().Count==0&&All.Single(m=>m.Key==a).Drift&&UpdateCount==0,"unpaired drift requires manual confirmation");
+        Btn("NoticeAction").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(section=="issue"&&shown.Any(m=>m.Key==a),"drift notice opens issues");
+        FocusMod(All.Single(m=>m.Key==a));
+        Stack("Details").Children.OfType<Button>().Single(x=>x.Content as string=="恢复上次停用").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(section=="dirty"&&Dirty.Single().Key==a&&File.Exists(a)&&File.Exists(b),"restore drift stages one switch without writing");
+        StepPlan(-1);
+        SetGuard(0);
+    }
     void CheckLogsAndWatch(string a,string b){
         File.WriteAllLines(LogFile,new[]{
             "[INFO] Finished mod initialization for 'Glow' (Glow).",
@@ -178,9 +244,11 @@ public partial class Manager {
             "[INFO] [Startup] Time to main menu (Godot ticks): 90222ms",
             "[ERROR] Caught JsonException trying to deserialize mod manifest json at path D:\\Game\\mods\\Tools\\data.json:",
             "JsonException: Path: $.version | LineNumber: 1",
+            "[INFO] [SampleUpdater] [SteamWorkshopUpdate] Triggered Steam Workshop update for item 123456.",
             "ERROR: Invalid Task ID","[INFO] Quit confirmed","ERROR: 3 resources still in use at exit"
         });
         Navigate("logs");Shot("diagnostics",1320,840);
+        Checks.Test(session.WorkshopRequests["123456"]=="SampleUpdater","identify logged update requester and item");
         Checks.Test(session.Complete&&session.MenuMs==27086&&session.Total==1&&session.Quit,"session summary and first menu timing");
         Checks.Test(session.InvalidFiles.Single()==@"Tools\data.json"&&session.VersionErrors==1&&session.InvalidTasks==1&&session.ShutdownMessages==1,"diagnostics continue after load and hide absolute path");
         Navigate("operations");Shot("activity",960,580);Browse(false);
@@ -293,7 +361,7 @@ public static class Checks {
                 var clone=Directory.CreateDirectory(Path.Combine(dir,"real")).FullName;
                 var prefs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STS2-ModManager");
                 foreach(var name in new[]{"library-v6.json","data.json","outfits.json","operations.log"})if(File.Exists(Path.Combine(prefs,name)))File.Copy(Path.Combine(prefs,name),Path.Combine(clone,name));
-                new Manager(clone).Smoke();
+                new Manager(clone,true,true).Smoke();
             }
             return 0;
         } catch(Exception e){Console.WriteLine(e);return 1;}

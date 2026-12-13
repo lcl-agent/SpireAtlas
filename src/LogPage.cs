@@ -45,6 +45,7 @@ public partial class Manager {
         if(session.Truncated)side.Children.Add(Wrap("日志过大，仅读取开头 8 MiB 并跳过超长行。",Warn,12));
         Divider(side);
         if(UpdateCount>0)ActionButton(side,"核对工坊更新  ·  "+UpdateCount,()=>Navigate("updates"));
+        ActionButton(side,GuardLabel,GuardSettings);
         if(session.Complete)ActionButton(side,"对比上次加载列表",CompareSession);
         if(File.Exists(LogFile))ActionButton(side,"打开游戏原始日志",()=>Open(LogFile));
         Divider(side);
@@ -70,6 +71,15 @@ public partial class Manager {
                     string.Join("  /  ",sets.Select(OutfitName))+"。点此核对当前搭配。",Warn,()=>OutfitMenu(hero));
             }
         }else LogCard(body,"暂不推断缺失模组","初始化记录与加载总数未能唯一对应。请等游戏进入主菜单后再读。",Muted);
+        foreach(var request in session.WorkshopRequests.Take(8)){
+            string key=request.Key;
+            var members=All.Where(m=>m.Workshop==key).ToList();
+            string name=members.Select(m=>m.Bundle).Distinct().Count()==1?members[0].Bundle:"";
+            string title=(name==""?"工坊项目 "+key:name)+"  ·  收到更新请求";
+            string source=request.Value.EndsWith("-RitsuLib")?"RitsuLib":request.Value;
+            Action open=members.Count==0?null:(Action)(()=>OpenItem(members[0]));
+            LogCard(body,title,source+" 请求 Steam 更新项目 "+key+"。请求记录不能证明版本已变化。",Muted,open);
+        }
         body.Children.Add(Wrap("游戏提示",Light,14));
         var bad=session.InvalidFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if(bad.Count>0){
@@ -92,6 +102,8 @@ public partial class Manager {
         side.Children.Add(Wrap("最近 "+events.Count+" 条记录，按时间倒序。同一次整理可包含归档、启停等多条记录。",Muted,12));
         Divider(side);
         side.Children.Add(Wrap("这里只显示已记录的文件操作及中断提示。尚未应用的开关可在「待应用」中查看。",Muted,12));
+        ActionButton(side,GuardLabel,GuardSettings);
+        if(CanUndoGuard)ActionButton(side,"撤回上次自动保护",UndoGuard);
         if(File.Exists(file))ActionButton(side,"打开操作原始日志",()=>Open(file));
         if(ToApply.Count>0)ActionButton(side,"查看待应用  ·  "+ToApply.Count,()=>Navigate("dirty"));
         if(events.Count==0)body.Children.Add(Wrap(problem!=""?problem:"暂无可识别的文件操作。"));

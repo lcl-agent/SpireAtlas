@@ -7,7 +7,8 @@ using System.Text.RegularExpressions;
 namespace Spire {
 public class Change {
     public string From,To,Hash,Name,CompanionHash;
-    public Change Reverse(){return new Change{From=To,To=From,Hash=Hash,Name=Name,CompanionHash=CompanionHash};}
+    public bool Reversed;
+    public Change Reverse(){return new Change{From=To,To=From,Hash=Hash,Name=Name,CompanionHash=CompanionHash,Reversed=!Reversed};}
     public static IEnumerable<Change> Plan(Mod m) {
         if(m.Previous!=null){
             var archive=Archive(m.Previous);
@@ -27,10 +28,10 @@ public class Change {
 }
 public class Transactions {
     readonly string dir,local,workshop;
-    public string Pending,Last;
+    public string Pending,Last,GuardLast;
     public Transactions(string folder,Prefs p) {
         dir=folder;local=string.IsNullOrEmpty(p.Game)?"":Path.Combine(p.Game,"mods");workshop=p.Workshop;
-        Pending=Path.Combine(dir,"pending.json");Last=Path.Combine(dir,"last.json");
+        Pending=Path.Combine(dir,"pending.json");Last=Path.Combine(dir,"last.json");GuardLast=Path.Combine(dir,"guard-last.json");
     }
     void Validate(Change c) {
         string root=Data.Under(c.From,local)?local:Data.Under(c.From,workshop)?workshop:null;
@@ -86,7 +87,8 @@ public class Transactions {
         if(errors.Count>0)throw new IOException("未能完整回滚，已保留恢复记录。\n"+string.Join("\n",errors));
         File.Delete(Pending); Log("已回滚未完成的操作");
     }
-    public void Commit(List<Change> changes) {
+    public void Commit(List<Change> changes,bool guard=false) {
+        string receipt=guard?GuardLast:Last;
         Data.RequireClosed();
         if(File.Exists(Pending))throw new IOException("请先恢复未完成的操作。");
         if(changes.Count==0)return;
@@ -102,8 +104,8 @@ public class Transactions {
         Data.Write(Pending,changes);
         try {
             foreach(var c in changes) {Check(c);File.Move(c.From,c.To);}
-            if(File.Exists(Last))File.Replace(Pending,Last,Last+".bak");
-            else File.Move(Pending,Last);
+            if(File.Exists(receipt))File.Replace(Pending,receipt,receipt+".bak");
+            else File.Move(Pending,receipt);
         } catch(Exception e) {
             Log("操作中断 "+e.Message);
             Recover();throw new IOException("更改失败，已回滚。\n"+e.Message,e);

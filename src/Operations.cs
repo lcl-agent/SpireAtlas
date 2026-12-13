@@ -21,7 +21,8 @@ internal sealed class Operation {
             else if(to.EndsWith(".off",StringComparison.OrdinalIgnoreCase))row.Action="停用";
             else if(from.EndsWith(".off",StringComparison.OrdinalIgnoreCase))row.Action="启用";
             else return null;
-        }else if(body.StartsWith("安装 ")){row.Action="安装";row.Subject=body.Substring(3).Split('\\','/').Last();}
+        }else if(body.StartsWith("工坊保护 · ")){row.Action="保护";row.Subject=body.Substring("工坊保护 · ".Length);}
+        else if(body.StartsWith("安装 ")){row.Action="安装";row.Subject=body.Substring(3).Split('\\','/').Last();}
         else if(body.StartsWith("操作中断")){row.Action="中断";row.Subject="文件操作中断，详见原始记录";}
         else if(body.StartsWith("已回滚")){row.Action="回滚";row.Subject="已恢复操作前的文件名";}
         else if(body.StartsWith("停用 | ")||body.StartsWith("启用 | ")){

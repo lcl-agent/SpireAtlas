@@ -62,8 +62,13 @@ public static class Data {
         if(common==null || common.Parent==null || !Same(common.Name,"common"))return "";
         return Path.Combine(common.Parent.FullName,@"workshop\content\2868840");
     }
+    public static bool GameRunning(){
+        var games=Process.GetProcessesByName("SlayTheSpire2");
+        foreach(var game in games)game.Dispose();
+        return games.Length>0;
+    }
     public static void RequireClosed() {
-        if(Process.GetProcessesByName("SlayTheSpire2").Length>0) throw new IOException("游戏正在运行。请退出游戏后再操作。");
+        if(GameRunning()) throw new IOException("游戏正在运行。请退出游戏后再操作。");
     }
 }
 public class Prefs {
@@ -75,6 +80,7 @@ public class Prefs {
     public List<string> Closed=new List<string>();
     public double Width=1320,Height=840;
     public bool Max;
+    public int WorkshopGuard; // 0 manual, 1 identical re-downloads, 2 also verified upgrades
     public string Start="studio";
     public Dictionary<string,bool> Body=new Dictionary<string,bool>();
     public Dictionary<string,string> Heroes=new Dictionary<string,string>();
@@ -101,6 +107,7 @@ public class Prefs {
         var applied=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         foreach(var item in p.Applied)applied[item.Key]=item.Value;
         p.Applied=applied;
+        if(p.WorkshopGuard<0||p.WorkshopGuard>2)p.WorkshopGuard=0;
         if(p.Kinds==null)p.Kinds=new Dictionary<string,string>();
         if(p.Facet!="角色"&&p.Facet!="自定义")p.Facet="用途";
         if(first || String.IsNullOrWhiteSpace(p.Game)) {

@@ -22,7 +22,7 @@ public partial class Manager {
     List<Mod> shown=new List<Mod>();
     ListBox rows;
     TextBox query;
-    bool drawing;
+    bool drawing,canRedoFiles;
     const string Gold="#EFC686",Light="#EAF0F7",Muted="#9AA9BC",Green="#70D5B3",Warn="#FFAB88",Panel="#292F3A";
     static Brush Ink(string color){return (Brush)new BrushConverter().ConvertFromString(color);}
     T Find<T>(string id) where T:class {return win.FindName(id) as T;}
@@ -63,7 +63,7 @@ public partial class Manager {
     void Save() {p.Save(home);}
     void Edited(){Save();foreach(var m in All)m.Decorate(p);Reclassify();Draw();}
     void AdoptCatalog(Catalog value) {
-        cat=value;Reclassify();session=Session.Read(LogFile);tx=new Transactions(home,p);
+        cat=value;Reclassify();session=Session.Read(LogFile);tx=new Transactions(home,p);canRedoFiles=IsUndo(tx,tx.Last);
         Txt("GameVer").Text=cat.GameVersion;
     }
     void Reload() {
@@ -211,14 +211,14 @@ public partial class Manager {
         Btn("Apply").Content=scoped&&u==0?"已整理":total==0?"应用更改":u>0&&(scoped||u==total)?"整理更新  "+u:"应用更改  "+total;
         Btn("Apply").ToolTip=scoped?"仅整理工坊更新，包含筛选隐藏项":"应用所有待应用项";
         Btn("Apply").Background=Ink(Btn("Apply").IsEnabled?"#356555":Panel);
-        Btn("Revert").Content=n>0?"放弃更改":"撤回上次";
+        Btn("Revert").Content=n>0?"放弃更改":canRedoFiles?"重做上次":"撤回上次";
         Btn("Revert").IsEnabled=n>0||File.Exists(tx.Last);
         bool pending=File.Exists(tx.Pending);
         int problems=All.Count(m=>m.Issues.Count>0)+cat.Errors.Count+(cat.NativeDisabled?1:0);
         Txt("StatusText").Text=pending?"⚠   上次操作中断，点击恢复":notice!=""?notice:scoped&&total>u?"仅整理工坊更新，另有 "+(total-u)+" 项保留在待应用":u>0&&scoped?"请核对开关，再点右侧按钮确认":u>0?"工坊更新  ·  "+u+" 项待整理，点击查看"+(problems>0?"    /    "+problems+" 项提醒":""):problems>0?"⚠   "+problems+" 项提醒，点击查看":n>0?"●   "+n+" 项更改尚未应用":"✓   已同步  ·  "+All.Count(m=>m.On)+" / "+All.Count+" 个模组已启用";
         Txt("StatusText").Foreground=Ink(pending||problems>0?Warn:total>0?Gold:Green);
         Btn("Status").ToolTip=u>0&&!pending&&section!="updates"&&notice==""?"查看工坊更新":"查看诊断和待应用更改";
-        RenderNotice();drawing=false;Details();
+        EditStateChanged(n>0);RenderNotice();drawing=false;Details();
     }
     static ScrollViewer ChildScroll(DependencyObject root){
         if(root is ScrollViewer)return (ScrollViewer)root;
@@ -265,12 +265,14 @@ public partial class Manager {
         foreach(var err in m.Issues)box.Children.Add(Wrap(err,Warn));
         if(m.Previous!=null){
             box.Children.Add(Wrap(UpdateNote(m),Gold));
+            ActionButton(box,GuardLabel,GuardSettings);
             if(section!="updates")ActionButton(box,"查看全部工坊更新",()=>Navigate("updates"));
         }
         if(!section.StartsWith("w:")&&Regex.IsMatch(m.Workshop,@"^[0-9]+$")){
             int related=All.Count(x=>x.Workshop==m.Workshop);
             if(related>1)ActionButton(box,"同一工坊项目  ·  "+related+" 项   ›",()=>OpenItem(m));
         }
+        if(m.Drift&&!m.Dirty&&!m.Pair)ActionButton(box,m.Original?"恢复上次停用":"恢复上次启用",()=>{SetMods(list,p.Applied[m.Key]);Navigate("dirty");});
         if(m.Dirty&&section=="dirty")ActionButton(box,"还原此项开关",()=>SetMods(list,m.Baseline));
         if(m.Pair)ActionButton(box,"核对并归档旧清单",()=>Archive(m));
         if(m.Issues.Count>0)ActionButton(box,"检查所有依赖",Review);
@@ -357,8 +359,8 @@ public partial class Manager {
             p.Width=win.RestoreBounds.Width;p.Height=win.RestoreBounds.Height;p.Max=win.WindowState==WindowState.Maximized;Save();
         };
     }
-    public Manager(string dir,bool native=true){
-        useGameData=native;
+    public Manager(string dir,bool native=true,bool inspectOnly=false){
+        useGameData=native;readOnly=inspectOnly;
         home=dir;p=Prefs.Load(home);LoadLooks();LoadCovers();
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))win=(Window)XamlReader.Load(stream);
         rows=Find<ListBox>("Rows");query=Find<TextBox>("Query");

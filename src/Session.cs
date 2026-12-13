@@ -11,6 +11,8 @@ public class Session {
     public bool Quit,Truncated,Duplicate;
     public List<string> InvalidFiles=new List<string>();
     public int VersionErrors;
+    public Dictionary<string,string> WorkshopRequests=new Dictionary<string,string>();
+    static readonly Regex Request=new Regex(@"^\[INFO\] \[([^\]]{1,150})\] \[SteamWorkshopUpdate\] Triggered Steam Workshop update for item ([0-9]{1,20})\.");
     public bool Complete {get{return Problem==""&&!Duplicate&&Total>=0&&Total==Ids.Count;}}
     static readonly Regex Init=new Regex(@"^\[INFO\] Finished mod initialization for .* \(([^()]+)\)\.");
     static readonly Regex Summary=new Regex(@"RUNNING MODDED! --- Loaded (\d+) mods");
@@ -21,6 +23,8 @@ public class Session {
         if(afterManifest&&line.Contains("Path: $.version"))VersionErrors++;
         afterManifest=false;
         if(line.StartsWith("[INFO]")){
+            var request=Request.Match(line);
+            if(request.Success)WorkshopRequests[request.Groups[2].Value]=request.Groups[1].Value;
             var mod=Init.Match(line);
             if(mod.Success&&!Ids.Add(mod.Groups[1].Value))Duplicate=true;
             var count=Summary.Match(line);
