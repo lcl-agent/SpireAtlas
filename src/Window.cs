@@ -31,6 +31,8 @@ public partial class Manager {
     StackPanel Stack(string id){return Find<StackPanel>(id);}
     List<Mod> All {get{return cat.All;}}
     List<Mod> Dirty {get{return All.Where(m=>m.Dirty).ToList();}}
+    List<Mod> ToApply {get{return All.Where(m=>m.NeedsApply).ToList();}}
+    int UpdateCount {get{return All.Count(m=>m.Previous!=null);}}
     List<Mod> Selected {get{return rows.SelectedItems.Cast<ListBoxItem>().Select(x=>(Mod)x.Tag).ToList();}}
     static TextBlock Label(string s,string color=Light,double size=13,bool bold=false) {
         return new TextBlock{Text=s,Foreground=Ink(color),FontSize=size,FontWeight=bold?FontWeights.Bold:FontWeights.Normal,TextTrimming=TextTrimming.CharacterEllipsis,VerticalAlignment=VerticalAlignment.Center};
@@ -78,6 +80,7 @@ public partial class Manager {
             case "star":return m.Star;
             case "issue":return m.Issues.Count>0;
             case "dirty":return m.Dirty;
+            case "updates":return m.Previous!=null;
             case "none":return m.Category=="";
             case "已启用":return m.On;
             case "已停用":return !m.On;
@@ -120,6 +123,7 @@ public partial class Manager {
         if(section.StartsWith("c:"))Txt("Title").Text=section.Substring(2).Replace("/","  /  ");
         NavItem("角色搭配","studio","\uE790");NavItem("模组库","all","\uE80A");NavItem("我的收藏","star","\uE734");
         NavItem("待应用","dirty","\uE823");NavItem("需要处理","issue","\uE7BA");
+        if(UpdateCount>0||section=="updates")NavItem("工坊更新","updates","\uE895");
         FacetMenu();
         if(p.bundles.Values.Any(x=>!String.IsNullOrWhiteSpace(x)))Heading("套装");foreach(string b in p.bundles.Values.Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x))NavItem(b,"b:"+b,"\uE8F1");
     }
@@ -147,9 +151,9 @@ public partial class Manager {
         var star=ButtonOf(Icon(m.Star?"\uE735":"\uE734",m.Star?Gold:"#747F91",14),()=>Star(m));
         star.ToolTip=m.Star?"取消收藏":"收藏";DockIn(dock,star,Dock.Right,3);
         var version=Label(m.Version,Muted,12);version.Width=69;version.ToolTip=m.Version;DockIn(dock,version,Dock.Right);
-        if(m.Dirty||m.Issues.Count>0) {
-            var mark=Label(m.Issues.Count>0?"⚠":"●",m.Issues.Count>0?Warn:Gold,13);
-            mark.ToolTip=m.Issues.Count>0?string.Join("\n",m.Issues):"待应用";DockIn(dock,mark,Dock.Right,7);
+        if(m.NeedsApply||m.Issues.Count>0) {
+            var mark=Label(m.Issues.Count>0?"⚠":m.Previous!=null?"更新":"●",m.Issues.Count>0?Warn:Gold,13);
+            mark.ToolTip=m.Issues.Count>0?string.Join("\n",m.Issues):m.Previous!=null?UpdateNote(m):"待应用";DockIn(dock,mark,Dock.Right,7);
         }
         var title=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};
         title.Children.Add(Label(m.Name,m.On?Light:"#AEB7C6",14,true));
@@ -173,8 +177,8 @@ public partial class Manager {
     void Draw(string message="") {
         notice=message;drawing=true;TrackPlan();cat.Check();
         foreach(var hero in Heroes){
-            var active=Outfits(hero).Where(g=>g.Any(m=>m.On)).ToList();
-            if(active.Count>1)foreach(var g in active)g.First(m=>m.On).Issues.Add(hero+" 同时启用了多套外观，请核对");
+            var active=Outfits(hero).Where(HasActiveBody).ToList();
+            if(active.Count>1)foreach(var g in active)g.First(m=>m.On&&IsBody(m)).Issues.Add(hero+" 同时启用了多套外观，请核对");
         }
         var selected=Selected.Select(m=>m.File).ToList();
         var scroll=ChildScroll(rows);double position=scroll==null?0:scroll.VerticalOffset;
@@ -187,20 +191,21 @@ public partial class Manager {
         if(rows.SelectedIndex<0&&shown.Count>0)rows.SelectedIndex=0;
         if(scroll!=null)scroll.ScrollToVerticalOffset(position);
         Find<FrameworkElement>("Empty").Visibility=shown.Count==0?Visibility.Visible:Visibility.Collapsed;
-        Txt("EmptyText").Text=All.Count==0?"尚未发现模组":section=="issue"?"没有需要处理的模组":section=="dirty"?"没有待应用的更改":"没有匹配的模组";
+        Txt("EmptyText").Text=All.Count==0?"尚未发现模组":section=="updates"?"工坊更新已整理":section=="issue"?"没有需要处理的模组":section=="dirty"?"没有待应用的更改":"没有匹配的模组";
         Btn("Reset").Content=All.Count==0?"设置目录":"返回全部模组";
         Txt("Hint").Visibility=query.Text==""?Visibility.Visible:Visibility.Hidden;
         Btn("Clear").Visibility=Txt("Hint").Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;
         Btn("Filter").Content=filter+"  ▾";Btn("Sort").ToolTip="排序 · "+p.Sort;
-        int n=Dirty.Count;
-        Btn("Apply").IsEnabled=n>0;Btn("Apply").Content=n==0?"应用更改":"应用更改  "+n;
-        Btn("Apply").Background=Ink(n>0?"#356555":Panel);
+        int n=Dirty.Count,u=UpdateCount,total=ToApply.Count;
+        Btn("Apply").IsEnabled=total>0;Btn("Apply").Content=total==0?"应用更改":u>0&&n==0?"整理更新  "+u:"应用更改  "+total;
+        Btn("Apply").Background=Ink(total>0?"#356555":Panel);
         Btn("Revert").Content=n>0?"放弃更改":"撤回上次";
         Btn("Revert").IsEnabled=n>0||File.Exists(tx.Last);
         bool pending=File.Exists(tx.Pending);
         int problems=All.Count(m=>m.Issues.Count>0)+cat.Errors.Count+(cat.NativeDisabled?1:0);
-        Txt("StatusText").Text=pending?"⚠   上次操作中断，点击恢复":notice!=""?notice:problems>0?"⚠   "+problems+" 项提醒，点击查看":n>0?"●   "+n+" 项更改尚未应用":"✓   已同步  ·  "+All.Count(m=>m.On)+" / "+All.Count+" 个模组已启用";
-        Txt("StatusText").Foreground=Ink(pending||problems>0?Warn:n>0?Gold:Green);
+        Txt("StatusText").Text=pending?"⚠   上次操作中断，点击恢复":notice!=""?notice:u>0&&section=="updates"?"请核对开关，再点右侧按钮确认":u>0?"工坊更新  ·  "+u+" 项待整理，点击查看"+(problems>0?"    /    "+problems+" 项提醒":""):problems>0?"⚠   "+problems+" 项提醒，点击查看":n>0?"●   "+n+" 项更改尚未应用":"✓   已同步  ·  "+All.Count(m=>m.On)+" / "+All.Count+" 个模组已启用";
+        Txt("StatusText").Foreground=Ink(pending||problems>0?Warn:total>0?Gold:Green);
+        Btn("Status").ToolTip=u>0&&!pending&&section!="updates"&&notice==""?"查看工坊更新":"查看诊断和待应用更改";
         drawing=false;Details();
     }
     static ScrollViewer ChildScroll(DependencyObject root){
@@ -216,7 +221,8 @@ public partial class Manager {
         if(section=="studio"){Studio();return;}
         var box=Stack("Details");box.Children.Clear();Find<ScrollViewer>("DetailScroll").ScrollToTop();
         var list=Selected;
-        Txt("Stats").Text=shown.Count+" 个模组    ·    "+shown.Count(x=>x.On)+" 已启用    ·    "+shown.Count(x=>!x.On)+" 已停用"+(list.Count>1?"    ·    选中 "+list.Count:"");
+        bool planned=shown.Any(x=>x.NeedsApply);
+        Txt("Stats").Text=shown.Count+" 个模组    ·    "+(planned?"计划启用 ":"已启用 ")+shown.Count(x=>x.On)+"    ·    "+(planned?"计划停用 ":"已停用 ")+shown.Count(x=>!x.On)+(list.Count>1?"    ·    选中 "+list.Count:"");
         Btn("Batch").IsEnabled=list.Count>0;Btn("SelectAll").IsEnabled=shown.Count>0;
         Btn("SelectAll").Content=shown.Count==list.Count && list.Count>0?"取消全选":"全选";
         if(section.StartsWith("h:")){ActionButton(box,"编辑"+section.Substring(2)+"搭配",()=>OutfitMenu(section.Substring(2)));Divider(box);}
@@ -237,11 +243,19 @@ public partial class Manager {
         var m=list[0];
         var head=new DockPanel();
         DockIn(head,Tile(m,42),Dock.Left);
-        var badge=Label(m.Dirty?(m.On?"待启用":"待停用"):m.On?"已启用":"已停用",m.Dirty?Gold:m.On?Green:Muted,12,true);
+        var badge=Label(m.Previous!=null?(m.On?"计划启用":"计划停用"):m.Dirty?(m.On?"待启用":"待停用"):m.On?"已启用":"已停用",m.NeedsApply?Gold:m.On?Green:Muted,12,true);
         badge.HorizontalAlignment=HorizontalAlignment.Right;DockIn(head,badge,Dock.Right);box.Children.Add(head);
         var name=Wrap(m.Name,Light,18);name.FontWeight=FontWeights.Bold;name.Margin=new Thickness(0,12,0,0);box.Children.Add(name);
         box.Children.Add(Wrap(m.Version+"    ·    "+(m.Author==""?"未知作者":m.Author),Muted,12));
         foreach(var err in m.Issues)box.Children.Add(Wrap(err,Warn));
+        if(m.Previous!=null){
+            box.Children.Add(Wrap(UpdateNote(m),Gold));
+            if(section!="updates")ActionButton(box,"查看全部工坊更新",()=>Navigate("updates"));
+            var siblings=All.Where(x=>x.Workshop==m.Workshop).ToList();
+            if(siblings.Count>1)ActionButton(box,"查看同一工坊项目  ·  "+siblings.Count+" 项",()=>{
+                Navigate("all",null,true);query.Text=m.Workshop;
+            });
+        }
         if(m.Pair)ActionButton(box,"核对并归档旧清单",()=>Archive(m));
         if(m.Issues.Count>0)ActionButton(box,"检查所有依赖",Review);
         Divider(box);
@@ -297,7 +311,7 @@ public partial class Manager {
         };
         Wire("Clear",()=>query.Clear());Wire("Reset",()=>{if(All.Count==0)Settings();else Navigate("all");});
         Wire("Refresh",Refresh);Wire("Apply",()=>Apply());Wire("Launch",Launch);Wire("Revert",Revert);
-        Wire("Presets",Presets);Wire("Status",Review);Wire("Settings",Settings);Wire("Batch",Batch);
+        Wire("Presets",Presets);Wire("Status",()=>{if(UpdateCount>0&&section!="updates"&&!File.Exists(tx.Pending)&&notice=="")Navigate("updates");else Review();});Wire("Settings",Settings);Wire("Batch",Batch);
         Wire("Import",()=>Import(null));
         Wire("SelectAll",()=>{if(Selected.Count==shown.Count)rows.UnselectAll();else rows.SelectAll();});
         Wire("Filter",()=>{var s=Pick("筛选模组",new[]{"全部状态","已启用","已停用","创意工坊","本地"});if(s!=null){filter=s;Draw();ScrollTop(rows);}});

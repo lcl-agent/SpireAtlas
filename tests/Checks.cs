@@ -23,6 +23,12 @@ public partial class Manager {
         Console.WriteLine("Local scan: {0} manifests, {1} planned on, {2} scan errors",All.Count,All.Count(x=>x.On),cat.Errors.Count);
         Console.WriteLine(string.Join(" | ",All.GroupBy(Purpose).Select(g=>g.Key+" "+g.Count())));
         Navigate("studio");Shot("local-home",1320,840);
+        Console.WriteLine("Workshop pairs: "+UpdateCount+"; proposed off: "+All.Count(x=>x.Previous!=null&&!x.On));
+        if(UpdateCount>0){
+            Navigate("updates");Navigate("all");Browse(false);Shot("local-updates",1320,840);
+            var selectedUpdate=All.First(x=>x.Previous!=null);
+            if(selectedUpdate.Bundle!=""){Navigate("b:"+selectedUpdate.Bundle);Shot("local-bundle",1320,840);}
+        }
         Navigate("t:文本与翻译");Shot("local-kinds",1320,840);
         Navigate("h:储君");Shot("local-heroes",1320,840);
         Presets();Shot("local-presets",1320,840);
@@ -30,7 +36,7 @@ public partial class Manager {
         OutfitMenu("储君");
         if(options.Count>0)SelectLook("储君",options.OrderByDescending(g=>g.Count).First());
         Shot("local-editor",1320,840);
-        foreach(var m in All)m.On=m.Original;
+        foreach(var m in All)m.On=m.Baseline;
         win.Close();
     }
     void TestSide(MouseButton button){
@@ -72,6 +78,38 @@ public partial class Manager {
         AnswerDialog(true);DeleteGlobal("测试方案");Checks.Test(!Prefs.Load(home).presets.ContainsKey("测试方案"),"delete test preset");
         AnswerDialog(true);DeleteLook(looks.Single());LoadLooks();Checks.Test(looks.Count==0&&states.SequenceEqual(All.Select(m=>m.On)),"delete look without changing switches");
     }
+    void CheckWorkshop(){
+        p.Workshop=Directory.CreateDirectory(Path.Combine(home,"workshop")).FullName;
+        var folder=Directory.CreateDirectory(Path.Combine(p.Workshop,"123456")).FullName;
+        string a=Path.Combine(folder,"Shell.json"),b=Path.Combine(folder,"Glow.json");
+        foreach(var path in new[]{a,b}){
+            var name=Path.GetFileNameWithoutExtension(path);
+            File.WriteAllText(path,Checks.Manifest(name));
+            File.Copy(path,path+".off");
+        }
+        Reload();
+        var extra=All.Single(x=>x.Id=="AmberText");
+        var second=All.Single(x=>x.Id=="AmberRegent");
+        extra.On=true;Draw();
+        Checks.Test(!Report().Contains("多套外观"),"loose component is not a second outfit");
+        second.On=true;Draw();
+        Checks.Test(second.Issues.Any(x=>x.Contains("多套外观"))&&!extra.Issues.Any(x=>x.Contains("多套外观")),"only warn on competing bodies");
+        Reload();Navigate("all");Navigate("updates");Navigate("studio");Browse(false);
+        Shot("updates-small",960,580);Shot("updates",1320,840);
+        Checks.Test(shown.Count==2&&UpdateCount==2&&Dirty.Count==0&&ToApply.Count==2,"one workshop row per pair");
+        Checks.Test(Btn("Apply").IsEnabled&&Btn("Apply").Content.ToString().Contains("整理更新"),"batch action available");
+        foreach(string id in new[]{"Back","Forward"}){
+            var button=Btn(id);var icon=button.Content as System.Windows.Shapes.Path;
+            Checks.Test(button.IsEnabled&&icon!=null&&icon.ActualWidth>=18&&icon.ActualHeight>=18&&button.ActualWidth>=icon.ActualWidth+12,"navigation glyph clearance "+id);
+        }
+        AnswerDialog(false);Checks.Test(!Apply()&&File.Exists(a)&&File.Exists(a+".off")&&File.Exists(b)&&File.Exists(b+".off"),"cancel workshop update");
+        SetMods(new[]{All.Single(x=>x.File==b)},true);
+        AnswerDialog(true);Checks.Test(Apply()&&!File.Exists(a)&&File.Exists(a+".off")&&File.Exists(b)&&!File.Exists(b+".off")&&UpdateCount==0,"mixed apply respects user override");
+        AnswerDialog(true);Revert();
+        Checks.Test(UpdateCount==2&&File.Exists(a)&&File.Exists(b+".off"),"undo whole update batch");
+        AnswerDialog(true);Revert();
+        Checks.Test(UpdateCount==0&&!File.Exists(a)&&File.Exists(b),"redo whole update batch");
+    }
     public void CheckUI(){
         Console.WriteLine("Mods {0} enabled {1} categories {2} bundles {3} presets {4} notes {5} errors {6}",All.Count,All.Count(m=>m.On),p.categories.Count,p.bundles.Values.Distinct().Count(),p.presets.Count,p.notes.Count,Report());
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
@@ -110,7 +148,7 @@ public partial class Manager {
         Draw();File.Delete(file);Checks.Test(Cover(chosen)==null,"missing cover fallback and no file lock");
         covers.Clear();
         Navigate("studio");Shot("plan",1320,840);
-        foreach(var m in All)m.On=m.Original;
+        foreach(var m in All)m.On=m.Baseline;
         Navigate("all");Shot("main",1320,840);
         Shot("small",982,622);
         var sc=ChildScroll(rows);sc.ScrollToVerticalOffset(80);win.UpdateLayout();
@@ -125,7 +163,7 @@ public partial class Manager {
             item.On=item.Original;Navigate("all");
             rows.SelectAll();Checks.Test(Selected.Count==All.Count,"multi-select");
         }
-        TestBrowsing();win.Close();
+        TestBrowsing();CheckWorkshop();win.Close();
         var saved=Prefs.Load(home);Checks.Test(saved.cats.Count==p.cats.Count&&saved.presets.Count==p.presets.Count,"roundtrip");
     }
 }
@@ -134,11 +172,12 @@ public static class Checks {
     [STAThread] public static int Main(){
         var dir=Path.Combine(Path.GetTempPath(),"spire-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
         try {
-            new Application();
+            new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             string fixture=Path.Combine(dir,"fixture");
             Directory.CreateDirectory(fixture);Fixture(fixture);
             new Manager(fixture,false).CheckUI();
             Core(dir);
+            Updates(Directory.CreateDirectory(Path.Combine(dir,"updates")).FullName);
             if(Environment.GetEnvironmentVariable("SPIRE_READONLY_TEST")=="1"){
                 var clone=Directory.CreateDirectory(Path.Combine(dir,"real")).FullName;
                 var prefs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STS2-ModManager");
@@ -149,7 +188,7 @@ public static class Checks {
         } catch(Exception e){Console.WriteLine(e);return 1;}
         finally{Directory.Delete(dir,true);}
     }
-    static string Manifest(string id,string deps="[]"){
+    internal static string Manifest(string id,string deps="[]"){
         return "{\"id\":\""+id+"\",\"name\":\""+id+"\",\"version\":\"1.2.0\",\"has_dll\":true,\"dependencies\":"+deps+"}";
     }
     static void Fixture(string dir){
@@ -171,6 +210,46 @@ public static class Checks {
         }
         p.cats["RegentFX"]="特效动画";p.cats["IroncladGlass"]="角色外观/铁甲战士";
         p.stars["Common"]=true;p.Save(dir);
+    }
+    static void Updates(string dir){
+        var p=new Prefs{Game=dir,Workshop=Directory.CreateDirectory(Path.Combine(dir,"workshop")).FullName};
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        var folder=Directory.CreateDirectory(Path.Combine(p.Workshop,"1234")).FullName;
+        string active=Path.Combine(folder,"Upgrade.json"),off=active+".off";
+        string prior=Manifest("Upgrade"),fresh=prior.Replace("1.2.0","1.3.0");
+        File.WriteAllText(off,prior);File.SetLastWriteTimeUtc(off,DateTime.UtcNow.AddHours(-2));
+        File.WriteAllText(active,fresh);
+        var tx=new Transactions(dir,p);
+        var item=Catalog.Load(p,false).All.Single();
+        Test(item.Previous!=null&&!item.On&&item.Original&&item.Version=="1.3.0"&&item.Issues.Count==0,"new manifest, old off intent");
+        var steps=Change.Plan(item).ToList();
+        Test(steps.Count==2,"archive before disable");
+        for(int done=0;done<=2;done++){
+            Data.Write(tx.Pending,steps);
+            foreach(var move in steps.Take(done))File.Move(move.From,move.To);
+            tx.Recover();
+            Test(File.ReadAllText(active)==fresh&&File.ReadAllText(off)==prior&&!File.Exists(steps[0].To)&&!File.Exists(tx.Pending),"paired recovery "+done);
+        }
+        using(var locked=new FileStream(active,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            try{tx.Commit(steps);}catch(IOException){}
+            Test(File.Exists(active)&&File.ReadAllText(off)==prior&&!File.Exists(tx.Pending)&&!File.Exists(steps[0].To),"paired rollback on locked incoming file");
+        }
+        tx.Commit(steps);
+        Test(!File.Exists(active)&&File.ReadAllText(off)==fresh&&File.ReadAllText(steps[0].To)==prior,"updated content retained when disabled");
+        tx.Commit(tx.Read(tx.Last).AsEnumerable().Reverse().Select(c=>c.Reverse()).ToList());
+        Test(File.ReadAllText(active)==fresh&&File.ReadAllText(off)==prior,"different contents restored on undo");
+        p.Applied[active.ToUpperInvariant()]=true;p.Save(dir);
+        item=Catalog.Load(Prefs.Load(dir),false).All.Single();
+        Test(item.On&&item.Baseline&&!item.Dirty,"case insensitive saved on preference");
+        var keep=Change.Plan(item).ToList();
+        File.WriteAllText(active,Manifest("Changed"));
+        try{tx.Commit(keep);}catch(IOException){}
+        Test(File.Exists(off)&&File.Exists(active)&&!File.Exists(tx.Pending),"reject stale active on archive");
+        Test(Catalog.Load(p,false).All.Count==2,"different IDs stay separate");
+        File.WriteAllText(active,prior.Replace("1.2.0","1.0.0"));
+        Test(Catalog.Load(p,false).All.Count==2,"downgrade needs review");
+        File.WriteAllText(active,fresh);File.SetLastWriteTimeUtc(active,DateTime.UtcNow.AddHours(-4));
+        Test(Catalog.Load(p,false).All.Count==2,"older incoming file needs review");
     }
     static void Core(string dir) {
         var p=new Prefs{Game=dir};var local=Path.Combine(dir,"mods");

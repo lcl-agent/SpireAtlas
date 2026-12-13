@@ -97,6 +97,10 @@ public class Prefs {
             if(p==null || p.notes==null || p.cats==null || p.categories==null || p.bundles==null || p.stars==null || p.presets==null || p.Closed==null||p.Heroes==null||p.Body==null||p.Applied==null)
                 throw new InvalidDataException("配置不完整，请检查 "+path);
         }
+        // Manifest paths on Windows are case insensitive, including old preferences.
+        var applied=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
+        foreach(var item in p.Applied)applied[item.Key]=item.Value;
+        p.Applied=applied;
         if(p.Kinds==null)p.Kinds=new Dictionary<string,string>();
         if(p.Facet!="角色"&&p.Facet!="自定义")p.Facet="用途";
         if(first || String.IsNullOrWhiteSpace(p.Game)) {
@@ -115,16 +119,21 @@ public class Mod {
     public List<string> Issues=new List<string>();
     public string Category,Bundle,Note;
     public bool Star;
-    public bool Dirty {get{return Original!=On;}}
+    public Mod Previous;
+    public bool KeepEnabled;
+    public bool Baseline {get{return Previous==null?Original:KeepEnabled;}}
+    public bool Dirty {get{return Baseline!=On;}}
+    public bool NeedsApply {get{return Dirty||Previous!=null;}}
     public string Source {get{return Workshop==""?"本地":"创意工坊";}}
     public string Key {get{return Original?File:File.Substring(0,File.Length-4);}}
     public void Decorate(Prefs p) {
         Category=p.Get(p.cats,Id); Bundle=p.Get(p.bundles,Id); Note=p.Get(p.notes,Id);
-        Drift=p.Applied.ContainsKey(Key)&&p.Applied[Key]!=Original;
+        Drift=Previous==null&&p.Applied.ContainsKey(Key)&&p.Applied[Key]!=Original;
         Star=p.stars.ContainsKey(Id)&&p.stars[Id];
     }
     public static Mod Parse(string path,string workshop) {
         if(new FileInfo(path).Length>1048576) return null;
+        var snapshot=Data.Hash(path);
         var raw=System.IO.File.ReadAllText(path);
         if(!raw.Contains("\"id\"") || !raw.Contains("\"name\"") || !raw.Contains("\"version\""))return null;
         var o=Data.Json().Deserialize<Map>(raw);
@@ -132,6 +141,7 @@ public class Mod {
         if(!o.ContainsKey("has_pck")&&!o.ContainsKey("has_dll")&&!o.ContainsKey("pck_name")&&!(o.ContainsKey("author")&&o.ContainsKey("dependencies")))return null;
         var m=new Mod{File=path,Id=o.Str("id"),Name=o.Str("name"),Version=o.Str("version"),Author=o.Str("author"),
             Description=o.Str("description"),Workshop=workshop,MinGame=o.Str("min_game_version"),Hash=Data.Hash(path)};
+        if(snapshot!=m.Hash)throw new IOException("清单正在更新，请稍后刷新");
         m.Original=m.On=!path.EndsWith(".off",StringComparison.OrdinalIgnoreCase);
         m.Pair=System.IO.File.Exists(m.Original?path+".off":m.Key);
         object deps;
@@ -198,6 +208,28 @@ public class Catalog {
             foreach(string sub in Directory.GetDirectories(dir))Scan(root,sub,workshop);
         } catch(Exception e){Errors.Add(dir+" · "+e.Message);}
     }
+    // Only collapse a proven active/off pair from the same Steam item and path.
+    // Keep the actual active file as the source for the next transaction.
+    void WorkshopUpdates(Prefs p) {
+        foreach(var pair in All.Where(x=>x.Pair&&Regex.IsMatch(x.Workshop,@"^[0-9]+$"))
+                              .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).ToList()){
+            if(pair.Count()!=2)continue;
+            var on=pair.FirstOrDefault(x=>x.Original);
+            var off=pair.FirstOrDefault(x=>!x.Original);
+            if(on==null||off==null||on.Workshop!=off.Workshop||!Data.Same(on.Id,off.Id))continue;
+            if(on.Hash!=off.Hash){
+                Version fresh,prior;
+                if(!Version.TryParse(on.Version.TrimStart('v','V'),out fresh)||
+                   !Version.TryParse(off.Version.TrimStart('v','V'),out prior)||fresh<prior)continue;
+                try {if(File.GetLastWriteTimeUtc(on.File)<=File.GetLastWriteTimeUtc(off.File))continue;}
+                catch(IOException){continue;}catch(UnauthorizedAccessException){continue;}
+            }
+            bool enabled;
+            on.KeepEnabled=p.Applied.TryGetValue(on.Key,out enabled)&&enabled;
+            on.Previous=off;on.Pair=false;on.On=on.Baseline;
+            All.Remove(off);
+        }
+    }
     public void ReadNative(string steam) {
         try {
             if(!Directory.Exists(steam))return;
@@ -224,6 +256,7 @@ public class Catalog {
         }
         if(Directory.Exists(p.Workshop))c.Scan(p.Workshop,p.Workshop,true);
         else if(!String.IsNullOrEmpty(p.Workshop)) c.Errors.Add("未找到工坊目录 · "+p.Workshop);
+        c.WorkshopUpdates(p);
         if(native)c.ReadNative(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"SlayTheSpire2\steam"));
         foreach(var m in c.All)m.Decorate(p);
         c.Check();return c;

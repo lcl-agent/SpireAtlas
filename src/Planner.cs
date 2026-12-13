@@ -183,7 +183,7 @@ public partial class Manager {
             body.Children.Add(chips);
         }
         if(lookError!=null)body.Children.Add(Wrap("搭配文件读取失败 · "+lookError,Warn));
-        var enabled=groups.Where(g=>g.Any(x=>x.On)).ToList();
+        var enabled=groups.Where(HasActiveBody).ToList();
         if(enabled.Count>1)body.Children.Add(Wrap("多套外观同时开启，请选择需要保留的一套。",Warn));
         OutfitCard(body,hero,color,null,enabled.Count==0);
         foreach(var group in groups.OrderBy(g=>OutfitName(g)))OutfitCard(body,hero,color,group,group.Any(x=>x.On));
@@ -199,10 +199,10 @@ public partial class Manager {
         box.Children.Add(Wrap("启用 "+delta.Count(m=>m.On)+" 项    ·    停用 "+delta.Count(m=>!m.On)+" 项"));
         if(delta.Count>0){
             foreach(var m in delta) {
-                var row=ButtonOf(Wrap((m.On?"＋  ":"－  ")+m.Name,m.On?Green:Warn,12),()=>SetMods(new[]{m},m.Original));
+                var row=ButtonOf(Wrap((m.On?"＋  ":"－  ")+m.Name,m.On?Green:Warn,12),()=>SetMods(new[]{m},m.Baseline));
                 row.Padding=new Thickness(2,1,2,1);row.HorizontalContentAlignment=HorizontalAlignment.Left;row.ToolTip="撤销此项";box.Children.Add(row);
             }
-            ActionButton(box,"还原此角色",()=>{foreach(var m in related)m.On=m.Original;Draw();});
+            ActionButton(box,"还原此角色",()=>{foreach(var m in related)m.On=m.Baseline;Draw();});
         } else box.Children.Add(Wrap("这个角色的计划与磁盘一致。"));
         if(Dirty.Count>delta.Count)ActionButton(box,"另有 "+(Dirty.Count-delta.Count)+" 项改动 · 查看全部",()=>Navigate("dirty"));
         Divider(box);

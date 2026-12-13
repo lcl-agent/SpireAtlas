@@ -6,8 +6,16 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 namespace Spire {
 public class Change {
-    public string From,To,Hash,Name;
-    public Change Reverse(){return new Change{From=To,To=From,Hash=Hash,Name=Name};}
+    public string From,To,Hash,Name,CompanionHash;
+    public Change Reverse(){return new Change{From=To,To=From,Hash=Hash,Name=Name,CompanionHash=CompanionHash};}
+    public static IEnumerable<Change> Plan(Mod m) {
+        if(m.Previous!=null){
+            var archive=Archive(m.Previous);
+            if(m.On)archive.CompanionHash=m.Hash;
+            yield return archive;
+        }
+        if(m.Original!=m.On)yield return Toggle(m);
+    }
     public static Change Toggle(Mod m) {
         if(m.Pair)throw new IOException("请先归档并存的旧清单 · "+m.Name);
         return new Change{From=m.File,To=m.Original?m.File+".off":m.Key,Hash=m.Hash,Name=m.Name};
@@ -37,9 +45,16 @@ public class Transactions {
             if(Data.Same(d,root.TrimEnd('\\')))break;
         }
     }
-    void Check(Change c) {
+    void Check(Change c,bool vacated=false) {
         Validate(c);
-        if(!File.Exists(c.From)||File.Exists(c.To)||Directory.Exists(c.To)||Data.Link(c.From)||Data.Hash(c.From)!=c.Hash)
+        if(c.CompanionHash!=null){
+            var off=c.From.EndsWith(".off",StringComparison.OrdinalIgnoreCase)?c.From:c.To;
+            if(!off.EndsWith(".json.off",StringComparison.OrdinalIgnoreCase))throw new IOException("归档路径不符");
+            string active=off.Substring(0,off.Length-4);
+            if(!File.Exists(active)||Data.Link(active)||Data.Hash(active)!=c.CompanionHash)
+                throw new IOException("启用清单已变化，请刷新后重新核对。\n"+active);
+        }
+        if(!File.Exists(c.From)||(!vacated&&File.Exists(c.To))||Directory.Exists(c.To)||Data.Link(c.From)||Data.Hash(c.From)!=c.Hash)
             throw new IOException("文件已变化或目标已存在，请刷新后核对。\n"+c.From);
     }
     public List<Change> Read(string path) {
@@ -54,9 +69,17 @@ public class Transactions {
     public void Recover() {
         Data.RequireClosed();
         var errors=new List<string>();
-        foreach(var c in Read(Pending).AsEnumerable().Reverse()) {
+        var steps=Read(Pending);
+        for(int i=steps.Count-1;i>=0;i--){
+            var c=steps[i];
             try {
-                if(File.Exists(c.From)){Check(c);continue;}
+                if(File.Exists(c.From)){
+                    // Before the first rename both .json and .off may still exist.
+                    var prior=steps.Take(i).FirstOrDefault(x=>Data.Same(x.From,c.To));
+                    if(prior!=null&&File.Exists(c.To)){Check(prior);Check(c,true);}
+                    else Check(c);
+                    continue;
+                }
                 Check(c.Reverse()); File.Move(c.To,c.From);
             } catch(Exception e){errors.Add(e.Message);}
         }
@@ -67,7 +90,15 @@ public class Transactions {
         Data.RequireClosed();
         if(File.Exists(Pending))throw new IOException("请先恢复未完成的操作。");
         if(changes.Count==0)return;
-        foreach(var c in changes)Check(c);
+        // An archive releases its .off path for the incoming manifest. Undo runs
+        // the same moves in reverse order. No operation may consume a new output.
+        var sources=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var targets=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach(var c in changes){
+            if(targets.Contains(c.From)||!targets.Add(c.To)||!sources.Add(c.From))
+                throw new IOException("文件操作存在重复路径，请重新扫描。");
+            Check(c,sources.Contains(c.To));
+        }
         Data.Write(Pending,changes);
         try {
             foreach(var c in changes) {Check(c);File.Move(c.From,c.To);}

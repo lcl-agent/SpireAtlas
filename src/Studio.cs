@@ -39,6 +39,7 @@ public partial class Manager {
         if(p.Body.ContainsKey(m.Id))return p.Body[m.Id];
         return m.Category=="角色外观"||m.Category.StartsWith("角色外观/");
     }
+    bool HasActiveBody(List<Mod> group){return group.Any(m=>m.On&&IsBody(m));}
     void SetBody(Mod m){
         var s=Pick("搭配规则",new[]{"外观主体","跟随套装或独立切换","根据自定义分组判断"},"外观主体决定可选搭配。切换时，同一套装中的所有组件一起变动。未入套装的非主体保持独立。");
         if(s==null)return;
@@ -92,11 +93,13 @@ public partial class Manager {
             DockIn(namebar,Label(hero,color,16,true),Dock.Left);
             DockIn(namebar,Label(related.Any(m=>m.Dirty)?"待应用":outfits.Count+" 套可选",related.Any(m=>m.Dirty)?Gold:Muted,12),Dock.Left,12);
             body.Children.Add(namebar);
+            int bodies=on.Count(HasActiveBody);
             string current=on.Count==0?"原版外观":string.Join("  +  ",on.Select(OutfitName));
-            if(on.Count>1)current="多套已开  ·  "+current;
+            if(bodies>1)current="多套已开  ·  "+current;
+            else if(on.Count>1)current=(bodies==0?"仅组件  ·  ":"混搭  ·  ")+current;
             else if(on.Count==1&&on[0].Any(m=>!m.On))current+="  ·  部分启用";
             if(on.Count==1&&!on[0].Any(m=>IsBody(m)&&m.On))current="仅组件  ·  "+OutfitName(on[0]);
-            var now=Label(current,on.Count>1?Warn:Light,14);now.Margin=new Thickness(0,7,0,0);now.ToolTip=current;body.Children.Add(now);
+            var now=Label(current,bodies>1?Warn:Light,14);now.Margin=new Thickness(0,7,0,0);now.ToolTip=current;body.Children.Add(now);
             DockIn(row,body,Dock.Left);
             var bg=new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#28"+color.Substring(1)),(Color)ColorConverter.ConvertFromString("#051E222B"),0);
             var card=new Border{Background=Ink("#1B2029"),CornerRadius=new CornerRadius(10),Margin=new Thickness(0,0,6,10),
@@ -117,7 +120,7 @@ public partial class Manager {
         if(Dirty.Count>0){
             box.Children.Add(Label("改动预览",Light,14,true));
             foreach(var m in Dirty.OrderByDescending(x=>x.On)){
-                var line=ButtonOf(Label((m.On?"＋  ":"－  ")+m.Name,m.On?Green:Warn,12),()=>SetMods(new[]{m},m.Original));
+                var line=ButtonOf(Label((m.On?"＋  ":"－  ")+m.Name,m.On?Green:Warn,12),()=>SetMods(new[]{m},m.Baseline));
                 line.ToolTip="点击撤销此项 · "+m.Name;line.HorizontalContentAlignment=HorizontalAlignment.Left;line.Padding=new Thickness(3,6,3,6);box.Children.Add(line);
             }
             if(Report()!="")ActionButton(box,"核对提醒",Review);
