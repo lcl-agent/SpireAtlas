@@ -44,10 +44,11 @@ public partial class Manager {
     void SetMods(IEnumerable<Mod> mods,bool on){foreach(var m in mods)m.On=on;Draw();}
     void Batch(){
         var list=Selected;if(list.Count==0)return;
-        switch(Pick("已选择 "+list.Count+" 个模组",new[]{"启用所选","停用所选","创建外观套装","移入分类","加入套装","设置角色","收藏所选","取消收藏"})){
+        switch(Pick("已选择 "+list.Count+" 个模组",new[]{"启用所选","停用所选","创建外观套装","设置用途","移入分组","加入套装","设置角色","收藏所选","取消收藏"})){
             case "启用所选":SetMods(list,true);break;
             case "停用所选":SetMods(list,false);break;
-            case "移入分类":ChooseGroup(list,false);break;
+            case "设置用途":ChoosePurpose(list);break;
+            case "移入分组":ChooseGroup(list,false);break;
             case "加入套装":ChooseGroup(list,true);break;
             case "创建外观套装":MakeSet(list);break;
             case "设置角色":AssignHero(list);break;
@@ -65,7 +66,7 @@ public partial class Manager {
         }return true;
     }
     string NewCategory(string parent) {
-        string name=Ask(parent==""?"新建分类":"新建子分类","",parent);
+        string name=Ask(parent==""?"新建分组":"新建子分组","",parent);
         if(!Valid(name,parent==""?p.categories.Keys.AsEnumerable():p.categories[parent]))return null;
         if(parent=="")p.categories.Add(name,new List<string>());else {p.categories[parent].Add(name);p.Closed.Remove(parent);}
         Edited();return parent==""?name:parent+"/"+name;
@@ -77,7 +78,7 @@ public partial class Manager {
     }
     void ChooseGroup(List<Mod> list,bool bundle){
         var names=(bundle?p.bundles.Values.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct():Categories()).ToList();
-        var title=bundle?"套装":"分类";
+        var title=bundle?"套装":"分组";
         var selected=Pick("选择"+title,new[]{"＋  新建"+title,"－  移出"+title}.Concat(names.Select(x=>"    "+x)));
         if(selected==null)return;
         string value="";
@@ -91,12 +92,12 @@ public partial class Manager {
     void ManageGroup(string key) {
         bool bundle=key.StartsWith("b:");var name=key.Substring(2);var parts=name.Split('/');
         var list=All.Where(x=>Match(x,key)).ToList();var options=new List<string>{"全部启用","全部停用","重命名"};
-        if(!bundle&&parts.Length==1)options.Add("新建子分类");
-        options.Add(bundle?"解散套装":"删除分类");
+        if(!bundle&&parts.Length==1)options.Add("新建子分组");
+        options.Add(bundle?"解散套装":"删除分组");
         string a=Pick(name,options,"作用于整个分组的 "+list.Count+" 个模组，包含筛选隐藏项。");
         if(a==null)return;
         if(a=="全部启用"||a=="全部停用"){SetMods(list,a=="全部启用");return;}
-        if(a=="新建子分类"){NewCategory(name);return;}
+        if(a=="新建子分组"){NewCategory(name);return;}
         string next="";
         if(a=="重命名"){
             string s=Ask(a,parts.Last());
@@ -115,28 +116,6 @@ public partial class Manager {
         var map=bundle?p.bundles:p.cats;
         foreach(var id in map.Keys.ToList())if(bundle?map[id]==name:InCategory(map[id],name))map[id]=next==""?"":next+map[id].Substring(name.Length);
         section="all";Edited();if(next!="")Navigate(key.Substring(0,2)+next);
-    }
-    void Presets(){
-        var choice=Pick("模组预设",new[]{"＋  保存当前组合"}.Concat(p.presets.Keys.Select(x=>"    "+x)),"预设记录所有开关，包括筛选隐藏项。载入后可预览，再应用。");
-        if(choice==null)return;
-        var ids=All.Where(x=>x.On).Select(x=>x.Id).Distinct().ToArray();
-        if(choice.StartsWith("＋")){
-            var name=Ask("保存当前组合","","当前启用 "+ids.Length+" 个模组");if(!Valid(name,p.presets.Keys))return;
-            p.presets[name]=ids;Save();Draw("预设已保存 · "+name);return;
-        }
-        var key=choice.Substring(4);var stored=p.presets[key];
-        var missing=stored.Where(id=>!All.Any(m=>Data.Same(m.Id,id))).ToList();
-        var dup=All.GroupBy(m=>m.Id,StringComparer.OrdinalIgnoreCase).Where(g=>g.Count()>1).Select(g=>g.Key).ToList();
-        var summary="记录了 "+stored.Length+" 个启用项。未记录的模组会标为停用。";
-        if(missing.Count>0)summary+="\n未安装 · "+string.Join("、",missing);
-        if(dup.Count>0)summary+="\n重复 ID 保留现状 · "+string.Join("、",dup);
-        switch(Pick(key,new[]{"载入并预览","用当前组合覆盖","删除预设"},summary)){
-            case "载入并预览":
-                foreach(var m in All)if(!dup.Contains(m.Id,StringComparer.OrdinalIgnoreCase))m.On=stored.Contains(m.Id,StringComparer.OrdinalIgnoreCase);
-                Navigate(Dirty.Count>0?"dirty":"all");Draw("已载入 · "+key+"    "+Dirty.Count+" 项改动");break;
-            case "用当前组合覆盖":if(Confirm("覆盖预设？",key)){p.presets[key]=ids;Save();}break;
-            case "删除预设":if(Confirm("删除预设？",key)){p.presets.Remove(key);Save();}break;
-        }
     }
     string Report(){
         var lines=new List<string>(cat.Errors);
@@ -248,10 +227,10 @@ public partial class Manager {
             Save();Reload();Navigate("all");
         }else if(a=="导出模组清单"){
             var dlg=new SaveFileDialog{FileName="STS2-Mods.txt",Filter="文本文件|*.txt"};
-            if(dlg.ShowDialog(win)==true)File.WriteAllLines(dlg.FileName,new[]{"磁盘\t计划\t名称\tID\t版本\t来源\t分类\t套装\t备注"}.Concat(All.Select(m=>string.Join("\t",m.Original?"开":"关",m.On?"开":"关",m.Name,m.Id,m.Version,m.Source+" "+m.Workshop,m.Category,m.Bundle,m.Note))),Encoding.UTF8);
+            if(dlg.ShowDialog(win)==true)File.WriteAllLines(dlg.FileName,new[]{"磁盘\t计划\t名称\tID\t版本\t来源\t分组\t套装\t备注"}.Concat(All.Select(m=>string.Join("\t",m.Original?"开":"关",m.On?"开":"关",m.Name,m.Id,m.Version,m.Source+" "+m.Workshop,m.Category,m.Bundle,m.Note))),Encoding.UTF8);
         }else if(a=="打开数据目录")Open(home);
         else if(a=="查看操作日志"){var log=Path.Combine(home,"operations.log");if(File.Exists(log))Open(log);else Info("操作日志","暂无文件操作记录。");}
-        else Info("尖塔衣橱  6.1","Ctrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新。\n\n双击模组编辑备注。右键管理分类与套装，拖动模组可归组。预设和开关需要应用，分类和备注自动保存。\n\n开关反映清单状态。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
+        else Info("尖塔衣橱  6.2","鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n开关反映清单状态。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
     }
 }
 }

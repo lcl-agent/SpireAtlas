@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using System.Windows.Controls;
 using System.IO.Compression;
@@ -20,13 +21,56 @@ public partial class Manager {
     public void Smoke(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
         Console.WriteLine("Local scan: {0} manifests, {1} planned on, {2} scan errors",All.Count,All.Count(x=>x.On),cat.Errors.Count);
+        Console.WriteLine(string.Join(" | ",All.GroupBy(Purpose).Select(g=>g.Key+" "+g.Count())));
         Navigate("studio");Shot("local-home",1320,840);
+        Navigate("t:文本与翻译");Shot("local-kinds",1320,840);
+        Navigate("h:储君");Shot("local-heroes",1320,840);
+        Presets();Shot("local-presets",1320,840);
         var options=Outfits("储君");
         OutfitMenu("储君");
         if(options.Count>0)SelectLook("储君",options.OrderByDescending(g=>g.Count).First());
         Shot("local-editor",1320,840);
         foreach(var m in All)m.On=m.Original;
         win.Close();
+    }
+    void TestSide(MouseButton button){
+        var root=Find<Grid>("Shell");
+        foreach(var routed in new[]{Mouse.PreviewMouseDownEvent,Mouse.PreviewMouseUpEvent}){
+            var arg=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,button){RoutedEvent=routed};
+            root.RaiseEvent(arg);
+            Checks.Test(arg.Handled,"handled "+button+" "+routed.Name);
+        }
+    }
+    void AnswerDialog(bool yes){
+        win.Dispatcher.BeginInvoke(new Action(()=>{
+            var d=win.OwnedWindows.OfType<Window>().Single();
+            var panel=(StackPanel)((Border)d.Content).Child;
+            var actions=(StackPanel)panel.Children[panel.Children.Count-1];
+            ((Button)actions.Children[yes?1:0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+    void TestBrowsing(){
+        var card=All.Single(m=>m.Id=="AmberCards");
+        Checks.Test(Purpose(card)=="卡牌插画"&&Purpose(All.Single(x=>x.Id=="AmberText"))=="文本与翻译","separate card art from text");
+        SetPurpose(new[]{card},"玩法内容");Checks.Test(Purpose(card)=="玩法内容","override purpose");
+        SetPurpose(new[]{card},"自动识别");Checks.Test(Purpose(card)=="卡牌插画","reset purpose");
+        Navigate("h:储君");Checks.Test(shown.Count==6&&shown.Contains(card),"hero includes complete outfit");
+        query.Text="Amber";filter="已停用";Draw();rows.SelectedIndex=shown.IndexOf(card);
+        OutfitMenu("储君");SetMods(new[]{card},true);
+        TestSide(MouseButton.XButton1);
+        Checks.Test(section=="h:储君"&&query.Text=="Amber"&&filter=="已停用"&&card.On,"back restores search and filter without undo");
+        TestSide(MouseButton.XButton2);Checks.Test(section=="edit:储君","forward to editor");
+        StepPlan(-1);Checks.Test(!card.On&&section=="edit:储君","plan history independent");
+        BrowserKey(Key.Left,ModifierKeys.Alt);Checks.Test(section=="h:储君"&&Selected.Single()==card,"Alt+Left restores selection");
+        BrowserKey(Key.Right,ModifierKeys.Alt);Checks.Test(section=="edit:储君","Alt+Right");
+        Btn("Back").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Navigate("t:文本与翻译");Checks.Test(!Btn("Forward").IsEnabled&&shown.Count==1,"new destination clears forward");
+        SwitchFacet("自定义");Navigate("c:角色外观");Checks.Test(shown.Count==3,"legacy groups intact");
+        Navigate("all","用途");p.presets["测试方案"]=ActiveIds();Presets();Shot("saved",1320,840);
+        var states=All.Select(m=>m.On).ToArray();
+        AnswerDialog(false);DeleteGlobal("测试方案");Checks.Test(p.presets.ContainsKey("测试方案"),"cancel deletion");
+        AnswerDialog(true);DeleteGlobal("测试方案");Checks.Test(!Prefs.Load(home).presets.ContainsKey("测试方案"),"delete test preset");
+        AnswerDialog(true);DeleteLook(looks.Single());LoadLooks();Checks.Test(looks.Count==0&&states.SequenceEqual(All.Select(m=>m.On)),"delete look without changing switches");
     }
     public void CheckUI(){
         Console.WriteLine("Mods {0} enabled {1} categories {2} bundles {3} presets {4} notes {5} errors {6}",All.Count,All.Count(m=>m.On),p.categories.Count,p.bundles.Values.Distinct().Count(),p.presets.Count,p.notes.Count,Report());
@@ -69,6 +113,10 @@ public partial class Manager {
         foreach(var m in All)m.On=m.Original;
         Navigate("all");Shot("main",1320,840);
         Shot("small",982,622);
+        var sc=ChildScroll(rows);sc.ScrollToVerticalOffset(80);win.UpdateLayout();
+        double savedOffset=sc.VerticalOffset;
+        Navigate("presets");Browse(false);win.UpdateLayout();
+        Checks.Test(savedOffset>0&&Math.Abs(ChildScroll(rows).VerticalOffset-savedOffset)<1,"back restores list scroll");
         if(All.Count>0){
             var item=All.First();query.Text=item.Id;
             Checks.Test(shown.Contains(item),"search");
@@ -77,7 +125,7 @@ public partial class Manager {
             item.On=item.Original;Navigate("all");
             rows.SelectAll();Checks.Test(Selected.Count==All.Count,"multi-select");
         }
-        win.Close();
+        TestBrowsing();win.Close();
         var saved=Prefs.Load(home);Checks.Test(saved.cats.Count==p.cats.Count&&saved.presets.Count==p.presets.Count,"roundtrip");
     }
 }

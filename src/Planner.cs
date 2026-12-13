@@ -96,10 +96,10 @@ public partial class Manager {
         var changes=plan.Where(k=>k.Key.On!=k.Value).Select(k=>(k.Value?"＋  ":"－  ")+k.Key.Name).ToList();
         var summary=changes.Count==0?"已匹配的项目无需调整。":string.Join("\n",changes);
         if(skipped.Any())summary+="\n\n已跳过缺失、重复或不再关联的项目\n"+string.Join("\n",skipped);
-        switch(Pick(look.Hero+"  /  "+look.Name,new[]{"载入搭配","删除搭配"},summary+"\n\n新安装和未记录的项目保持原样。")){
-            case "载入搭配":foreach(var kv in plan)kv.Key.On=kv.Value;Draw();break;
-            case "删除搭配":if(Confirm("删除搭配？",look.Name,"删除"))UpdateLook(look,true);break;
-        }
+        if(changes.Count==0){Info(look.Name,summary);return;}
+        if(!Confirm(look.Hero+"  /  "+look.Name,summary+"\n\n新安装和未记录的项目保持原样。","载入搭配"))return;
+        foreach(var kv in plan)kv.Key.On=kv.Value;
+        if(section=="presets")OutfitMenu(look.Hero);else Draw();
     }
     void SelectLook(string hero,List<Mod> selected){
         foreach(var kv in OutfitPlan(Outfits(hero),selected))kv.Key.On=kv.Value;
@@ -176,7 +176,9 @@ public partial class Manager {
             var chips=new WrapPanel{Margin=new Thickness(0,0,0,10)};
             foreach(var entry in local){
                 var chip=ButtonOf(Label(entry.Name,color,12),()=>UseLook(entry),null);
-                chip.Margin=new Thickness(0,0,6,5);chip.MaxWidth=180;chip.ToolTip="载入或删除 · "+entry.Name;chips.Children.Add(chip);
+                chip.MaxWidth=165;chip.ToolTip="载入 · "+entry.Name;
+                var pair=new StackPanel{Orientation=Orientation.Horizontal,Margin=new Thickness(0,0,8,5)};
+                pair.Children.Add(chip);pair.Children.Add(DeleteButton(()=>DeleteLook(entry),entry.Name));chips.Children.Add(pair);
             }
             body.Children.Add(chips);
         }

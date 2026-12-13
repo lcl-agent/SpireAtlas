@@ -28,7 +28,7 @@ public partial class Manager {
         return "";
     }
     void AssignHero(IEnumerable<Mod> mods) {
-        var s=Pick("设置角色",Heroes.Concat(new[]{"通用模组","自动识别"}),"设置会覆盖自动识别结果，不改变分类。");
+        var s=Pick("设置角色",Heroes.Concat(new[]{"通用模组","自动识别"}),"设置会覆盖自动识别结果，不改变分组。");
         if(s==null)return;
         foreach(var m in mods)if(s=="自动识别")p.Heroes.Remove(m.Id);else p.Heroes[m.Id]=s=="通用模组"?"":s;
         Edited();
@@ -40,9 +40,9 @@ public partial class Manager {
         return m.Category=="角色外观"||m.Category.StartsWith("角色外观/");
     }
     void SetBody(Mod m){
-        var s=Pick("搭配规则",new[]{"外观主体","跟随套装或独立切换","根据分类判断"},"外观主体决定可选搭配。切换时，同一套装中的所有组件一起变动。未入套装的非主体保持独立。");
+        var s=Pick("搭配规则",new[]{"外观主体","跟随套装或独立切换","根据自定义分组判断"},"外观主体决定可选搭配。切换时，同一套装中的所有组件一起变动。未入套装的非主体保持独立。");
         if(s==null)return;
-        if(s=="根据分类判断")p.Body.Remove(m.Id);else p.Body[m.Id]=s=="外观主体";
+        if(s=="根据自定义分组判断")p.Body.Remove(m.Id);else p.Body[m.Id]=s=="外观主体";
         Edited();
     }
     List<List<Mod>> Outfits(string hero) {
@@ -136,7 +136,7 @@ public partial class Manager {
             ActionButton(box,"对比上次加载列表",CompareSession);
         }
         ActionButton(box,"保存或载入全局预设",Presets);
-        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配","在模组库设置角色，将搭配规则设为「外观主体」。默认把「角色外观」分类及其子分类视为主体。把需要一起切换的卡面、图标和文本加入同名套装。\n\n每套只需一个主体。不同套装视为备选外观，独立效果不会跟随切换。角色可自动识别，也可手动纠正。"));
+        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配","在模组库设置角色，将搭配规则设为「外观主体」。默认把「自定义」中的「角色外观」分组及其子分组视为主体。把需要一起切换的卡面、图标和文本加入同名套装。\n\n每套只需一个主体。不同套装视为备选外观，独立效果不会跟随切换。角色可自动识别，也可手动纠正。"));
     }
 }
 }

@@ -79,7 +79,8 @@ public class Prefs {
     public Dictionary<string,bool> Body=new Dictionary<string,bool>();
     public Dictionary<string,string> Heroes=new Dictionary<string,string>();
     public Dictionary<string,bool> Applied=new Dictionary<string,bool>();
-    public string Sort="默认";
+    public string Sort="默认",Facet="用途";
+    public Dictionary<string,string> Kinds=new Dictionary<string,string>();
     public string Get(Dictionary<string,string> d,string key) { string s; return d.TryGetValue(key,out s)?s??"":""; }
     public static Prefs Load(string dir) {
         string path=Path.Combine(dir,"library-v6.json"), old=Path.Combine(dir,"data.json");
@@ -96,6 +97,8 @@ public class Prefs {
             if(p==null || p.notes==null || p.cats==null || p.categories==null || p.bundles==null || p.stars==null || p.presets==null || p.Closed==null||p.Heroes==null||p.Body==null||p.Applied==null)
                 throw new InvalidDataException("配置不完整，请检查 "+path);
         }
+        if(p.Kinds==null)p.Kinds=new Dictionary<string,string>();
+        if(p.Facet!="角色"&&p.Facet!="自定义")p.Facet="用途";
         if(first || String.IsNullOrWhiteSpace(p.Game)) {
             p.Game=Data.Discover(); p.Workshop=Data.Workshop(p.Game);
             if(first)p.Closed=p.categories.Where(x=>x.Value.Count>0).Select(x=>x.Key).ToList();
