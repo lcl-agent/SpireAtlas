@@ -286,6 +286,46 @@ public partial class Manager {
         AnswerDialog(true);Revert();
         Checks.Test(File.Exists(a)&&Mod.Parse(a+".off","123456").Version.EndsWith("40"),"undo RC update restores both versions");
     }
+    public void CheckRecognition(){
+        win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
+        Func<string,Mod> find=id=>All.Single(x=>x.Id==id);
+        var skin=find("RoseNecrobinderSkinMod");var cursorMod=find("RoseCursor");
+        var patch=find("RoseNecrobinderSkinFix");var cloud=find("CloudRegent");
+        var another=find("SecondRegentSkin");var multi=find("SilentDefectSkin");
+        Checks.Test(p.cats.Count==0&&p.bundles.Count==0&&Outfits("储君").Count==2&&Outfits("骨妹").Count==1,"blank profile discovers skins without categories");
+        Checks.Test(IsBody(cloud)&&Explain(cloud).Contains("模组说明")&&HeroOf(find("Plain"))=="静默猎手"&&IsBody(find("Plain")),"English and Chinese description evidence");
+        Checks.Test(HeroOf(find("ShieldOnly"))=="铁甲战士"&&!IsBody(find("ShieldOnly")),"read English hero name even if ID is opaque");
+        Checks.Test(!IsBody(patch)&&Purpose(patch)=="性能与修复"&&!IsBody(cursorMod)&&Purpose(cursorMod)=="界面与图标","skin fix and cursor not bodies");
+        Checks.Test(Purpose(find("RegentCardSkin"))=="卡牌插画"&&!IsBody(find("RegentCardSkin")),"card skin not a character body");
+        Checks.Test(!IsBody(find("RegentSkinPatch"))&&!IsBody(find("SilentSkinManager")),"skin helpers cannot become bodies");
+        Checks.Test(HeroOf(cursorMod)=="骨妹"&&Explain(cursorMod).Contains("唯一主体")&&cursorMod.Bundle=="","unambiguous workshop hero without auto-linking");
+        Checks.Test(IsBody(multi)&&HeroOf(multi)==""&&!Outfits("静默猎手").SelectMany(g=>g).Contains(multi),"ambiguous hero left unassigned");
+        Checks.Test(!OutfitPlan(Outfits("骨妹"),null).ContainsKey(cursorMod)&&cursorMod.On,"independent component keeps its switch");
+        p.cats["Common"]="角色外观/储君";p.cats[cloud.Id]="任意分组";
+        p.bundles[skin.Id]=p.bundles[cursorMod.Id]=p.bundles[patch.Id]="玫瑰";
+        Edited();
+        Checks.Test(!IsBody(find("Common"))&&HeroOf(find("Common"))==""&&IsBody(cloud),"custom groups cannot rewire outfits");
+        Checks.Test(!Report().Contains("骨妹 同时")&&Outfits("骨妹").Single().Count==3&&!HasActiveBody(Outfits("骨妹").Single()),"only cursor enabled does not select body");
+        OutfitMenu("骨妹");Shot("recognized-components",1000,660);
+        p.Heroes[cursorMod.Id]="";p.Body[skin.Id]=false;Edited();
+        Checks.Test(HeroOf(cursorMod)==""&&!IsBody(skin)&&Outfits("骨妹").Count==0,"manual common and component override inference");
+        p.Heroes.Remove(cursorMod.Id);p.Body.Remove(skin.Id);
+        p.bundles[cloud.Id]=p.bundles[another.Id]="双主体";
+        Edited();
+        Checks.Test(Outfits("储君").Count==2&&Report().Contains("多个主体")&&Report().Contains("多套外观"),"shared bundle cannot hide duplicate active bodies");
+        SelectLook("储君",Outfits("储君").Single(g=>g.Contains(cloud)));
+        Checks.Test(cloud.On&&!another.On&&cursorMod.On&&Dirty.Count==1,"selecting a split body leaves other hero untouched");
+        StepPlan(-1);
+        p.bundles.Remove(another.Id);p.bundles[find("ShieldOnly").Id]="双主体";Edited();
+        Checks.Test(!ForHero("储君").Contains(find("ShieldOnly")),"cross-hero component excluded from switch plan");
+        p.Kinds[cloud.Id]="便捷工具";Edited();
+        Checks.Test(Purpose(cloud)=="便捷工具"&&IsBody(cloud)&&HeroOf(cloud)=="储君","purpose edits affect filters only");
+        p.Body[cloud.Id]=false;Edited();
+        var reloaded=Prefs.Load(home);
+        Checks.Test(reloaded.WorkshopGuard==2&&!reloaded.Body[cloud.Id]&&reloaded.LegacyHints.Count==0,"manual overrides persist without importing new groups");
+        Checks.Test(Dirty.Count==0&&!File.Exists(tx.Last)&&!File.Exists(tx.GuardLast),"classification makes no file changes");
+        win.Close();
+    }
     public void CheckUI(){
         Console.WriteLine("Mods {0} enabled {1} categories {2} bundles {3} presets {4} notes {5} errors {6}",All.Count,All.Count(m=>m.On),p.categories.Count,p.bundles.Values.Distinct().Count(),p.presets.Count,p.notes.Count,Report());
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
@@ -352,6 +392,7 @@ public static class Checks {
             string fixture=Path.Combine(dir,"fixture");
             Directory.CreateDirectory(fixture);Fixture(fixture);
             new Manager(fixture,false).CheckUI();
+            RecognitionFixture(Directory.CreateDirectory(Path.Combine(dir,"recognition")).FullName);
             Core(dir);
             Test(ModVersion.Compare("0.38.5-rc.10","0.38.5-rc.9")>0&&Catalog.Older("v1.2.0-rc.9","1.2.0-rc.10"),"numeric prerelease ordering");
             Test(ModVersion.Compare("1.2.0","1.2.0-rc.41")>0&&ModVersion.Compare("1.2.0+first","1.2.0+second")==0,"release before build labels");
@@ -369,6 +410,21 @@ public static class Checks {
     }
     internal static string Manifest(string id,string deps="[]"){
         return "{\"id\":\""+id+"\",\"name\":\""+id+"\",\"version\":\"1.2.0\",\"has_dll\":true,\"dependencies\":"+deps+"}";
+    }
+    static void RecognitionFixture(string dir){
+        var p=new Prefs{Game=dir,Workshop=Directory.CreateDirectory(Path.Combine(dir,"workshop")).FullName,WorkshopGuard=2};
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        var local=Directory.CreateDirectory(Path.Combine(dir,"mods")).FullName;
+        var item=Directory.CreateDirectory(Path.Combine(p.Workshop,"123")).FullName;
+        foreach(var id in new[]{"RoseNecrobinderSkinMod","RoseCursor","RoseNecrobinderCardPortraits","RoseNecrobinderAnimMod"})
+            File.WriteAllText(Path.Combine(item,id+".json"+(id=="RoseCursor"?"":".off")),Manifest(id));
+        foreach(var id in new[]{"RoseNecrobinderSkinFix","SilentDefectSkin","CloudRegent","SecondRegentSkin","Common","ShieldOnly","RegentCardSkin","Plain","RegentSkinPatch","SilentSkinManager"})
+            File.WriteAllText(Path.Combine(local,id+".json"),Manifest(id)
+                .Replace("\"name\":\"ShieldOnly\"","\"name\":\"More Ironclad Animations\"")
+                .Replace("\"name\":\"CloudRegent\"","\"name\":\"Cloud Regent\",\"description\":\"Regent battle skin with new expressions\"")
+                .Replace("\"name\":\"Plain\"","\"name\":\"晨曦\",\"description\":\"静默猎手角色美化，替换战斗立绘\""));
+        p.Save(dir);
+        new Manager(dir,false).CheckRecognition();
     }
     static void Fixture(string dir){
         var p=new Prefs{Game=dir};

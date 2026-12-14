@@ -181,6 +181,8 @@ public partial class Manager {
     }
     void CheckPlan(){
         cat.Check();
+        foreach(var m in All.Where(x=>mixedBundles.Contains(x.Bundle)&&IsBody(x)))
+            m.Issues.Add("套装有多个主体，已拆开显示，组件暂时独立。请核对搭配规则");
         foreach(var hero in Heroes){
             var active=Outfits(hero).Where(HasActiveBody).ToList();
             if(active.Count>1)foreach(var g in active)g.First(m=>m.On&&IsBody(m)).Issues.Add(hero+" 同时启用了多套外观，请核对");
@@ -279,7 +281,8 @@ public partial class Manager {
         Divider(box);
         Property(box,"用途",Purpose(m),()=>ChoosePurpose(list));
         Property(box,"角色",HeroOf(m)==""?"设置角色":HeroOf(m),()=>AssignHero(new[]{m}));
-        Property(box,"搭配",IsBody(m)?"外观主体":m.Bundle==""?"独立切换":"跟随套装",()=>SetBody(m));
+        Property(box,"搭配",RoleLabel(m),()=>SetBody(m));
+        Property(box,"识别依据",p.Body.ContainsKey(m.Id)||p.Heroes.ContainsKey(m.Id)||p.Kinds.ContainsKey(m.Id)?"含手动设置":detected[m].Source,()=>InspectRecognition(m));
         Property(box,"分组",m.Category==""?"未分组":m.Category.Replace("/"," / "),()=>ChooseGroup(list,false));
         Property(box,"套装",m.Bundle==""?"加入套装":m.Bundle,()=>ChooseGroup(list,true));
         Property(box,"备注",m.Note==""?"添加备注":m.Note,()=>Note(m));

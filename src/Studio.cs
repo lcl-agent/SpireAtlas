@@ -9,7 +9,6 @@ using Shape=System.Windows.Shapes.Path;
 namespace Spire {
 public partial class Manager {
     static readonly string[] Heroes={"铁甲战士","静默猎手","故障机器人","储君","骨妹","愚者"};
-    static readonly string[] Words={"Ironclad|Iron_?Clad","Silent","Defect","Regent","Necrobinder|Osty","Fool"};
     static readonly string[] Colors={"#F18E72","#87D6AF","#7CCCF3","#F1C275","#CAAAFA","#F2A8C2"};
     // Original geometric seals, drawn at 48 units.
     static readonly string[] Seals={
@@ -20,39 +19,25 @@ public partial class Manager {
         "M24 3 Q45 19 35 30 L29 31 28 39 24 44 20 39 19 31 13 30 Q3 19 24 3Z M16 18 L21 23 16 24Z M32 18 L27 23 32 24Z M24 29 L24 36 M8 8 L11 12 M40 8 L37 12",
         "M24 3 L29 18 44 23 29 28 24 43 19 28 4 23 19 18Z M24 15 L27 23 24 31 21 23Z M8 10 L12 14 M36 32 L40 36 M8 36 L12 32 M36 14 L40 10"
     };
-    string HeroOf(Mod m) {
-        if(p.Heroes.ContainsKey(m.Id))return p.Heroes[m.Id];
-        for(int i=0;i<Heroes.Length;i++)if(m.Category.EndsWith("/"+Heroes[i]))return Heroes[i];
-        for(int i=0;i<Heroes.Length;i++)
-            if(Regex.IsMatch(m.Id,Words[i],RegexOptions.IgnoreCase)||m.Name.Contains(Heroes[i]))return Heroes[i];
-        return "";
-    }
     void AssignHero(IEnumerable<Mod> mods) {
         var s=Pick("设置角色",Heroes.Concat(new[]{"通用模组","自动识别"}),"设置会覆盖自动识别结果，不改变分组。");
         if(s==null)return;
         foreach(var m in mods)if(s=="自动识别")p.Heroes.Remove(m.Id);else p.Heroes[m.Id]=s=="通用模组"?"":s;
         Edited();
     }
-    // Only explicitly categorized appearance mods compete for a slot.
-    // Additional members of a named bundle travel together after a preview.
-    bool IsBody(Mod m) {
-        if(p.Body.ContainsKey(m.Id))return p.Body[m.Id];
-        return m.Category=="角色外观"||m.Category.StartsWith("角色外观/");
-    }
     bool HasActiveBody(List<Mod> group){return group.Any(m=>m.On&&IsBody(m));}
     void SetBody(Mod m){
-        var s=Pick("搭配规则",new[]{"外观主体","跟随套装或独立切换","根据自定义分组判断"},"外观主体决定可选搭配。切换时，同一套装中的所有组件一起变动。未入套装的非主体保持独立。");
+        var s=Pick("搭配规则",new[]{"外观主体","跟随套装或独立切换","自动识别"},Explain(m)+"\n\n外观主体决定可选搭配。跟随套装的组件随主体切换，独立组件可自由混搭。");
         if(s==null)return;
-        if(s=="根据自定义分组判断")p.Body.Remove(m.Id);else p.Body[m.Id]=s=="外观主体";
+        if(s=="自动识别")p.Body.Remove(m.Id);else p.Body[m.Id]=s=="外观主体";
         Edited();
     }
     List<List<Mod>> Outfits(string hero) {
-        return All.Where(x=>HeroOf(x)==hero && IsBody(x))
-            .GroupBy(x=>x.Bundle==""?"m:"+x.File:"b:"+x.Bundle)
-            .Select(g=>g.First().Bundle==""?g.ToList():All.Where(m=>m.Bundle==g.First().Bundle).ToList()).ToList();
+        return All.Where(x=>HeroOf(x)==hero&&IsBody(x))
+            .Select(m=>Linked(m)?All.Where(x=>x.Bundle==m.Bundle&&(HeroOf(x)==hero||HeroOf(x)=="")).ToList():new List<Mod>{m}).ToList();
     }
     string OutfitName(List<Mod> set){
-        var m=set.First();return m.Bundle!=""?m.Bundle:m.Name;
+        var m=set.First(IsBody);return Linked(m)?m.Bundle:m.Name;
     }
     Dictionary<Mod,bool> OutfitPlan(List<List<Mod>> outfits,List<Mod> chosen) {
         var result=new Dictionary<Mod,bool>();
@@ -118,6 +103,12 @@ public partial class Manager {
         }
         box.Children.Add(stats);Divider(box);
         if(UpdateCount>0)ActionButton(box,"核对工坊更新  ·  "+UpdateCount+" 项",()=>Navigate("updates"));
+        var unknown=All.Where(m=>IsBody(m)&&HeroOf(m)=="").ToList();
+        if(unknown.Count>0)ActionButton(box,"未指定角色的外观  ·  "+unknown.Count+" 项",()=>{
+            var choices=unknown.Select((m,i)=>(i+1)+"    "+m.Name).ToList();
+            var selection=Pick("选择要指定角色的外观",choices,"只记录角色归属，不会改变开关。");
+            if(selection!=null)AssignHero(new[]{unknown[choices.IndexOf(selection)]});
+        });
         if(Dirty.Count>0){
             box.Children.Add(Label("改动预览",Light,14,true));
             foreach(var m in Dirty.OrderByDescending(x=>x.On)){
@@ -140,7 +131,7 @@ public partial class Manager {
             ActionButton(box,"对比上次加载列表",CompareSession);
         }
         ActionButton(box,"保存或载入全局预设",Presets);
-        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配","在模组库设置角色，将搭配规则设为「外观主体」。默认把「自定义」中的「角色外观」分组及其子分组视为主体。把需要一起切换的卡面、图标和文本加入同名套装。\n\n每套只需一个主体。不同套装视为备选外观，独立效果不会跟随切换。角色可自动识别，也可手动纠正。"));
+        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配","首次打开会自动识别角色和外观主体。点模组详情里的「识别依据」可查看来源或手动纠正。自定义分组不会影响换装。把需要一起切换的卡面、图标和文本加入同名套装。\n\n每套只需一个主体。不同套装视为备选外观，独立效果不会跟随切换。角色可自动识别，也可手动纠正。"));
     }
 }
 }

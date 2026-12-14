@@ -83,6 +83,9 @@ public class Prefs {
     public int WorkshopGuard; // 0 manual, 1 identical re-downloads, 2 also verified upgrades
     public string Start="studio";
     public Dictionary<string,bool> Body=new Dictionary<string,bool>();
+    // Snapshot only the old fallback hints on first migration. Moving a group
+    // later must never add/remove an appearance or change an assigned hero.
+    public Dictionary<string,string> LegacyHints;
     public Dictionary<string,string> Heroes=new Dictionary<string,string>();
     public Dictionary<string,bool> Applied=new Dictionary<string,bool>();
     public string Sort="默认",Facet="用途";
@@ -103,6 +106,8 @@ public class Prefs {
             if(p==null || p.notes==null || p.cats==null || p.categories==null || p.bundles==null || p.stars==null || p.presets==null || p.Closed==null||p.Heroes==null||p.Body==null||p.Applied==null)
                 throw new InvalidDataException("配置不完整，请检查 "+path);
         }
+        if(p.LegacyHints==null)p.LegacyHints=p.cats.Where(x=>!string.IsNullOrEmpty(x.Value))
+            .ToDictionary(x=>x.Key,x=>x.Value);
         // Manifest paths on Windows are case insensitive, including old preferences.
         var applied=new Dictionary<string,bool>(StringComparer.OrdinalIgnoreCase);
         foreach(var item in p.Applied)applied[item.Key]=item.Value;

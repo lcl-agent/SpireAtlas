@@ -11,30 +11,10 @@ public partial class Manager {
     static readonly string[] Kinds={"角色外观","卡牌插画","特效与动画","界面与图标","文本与翻译","玩法内容","便捷工具","性能与修复","前置库","待归类"};
     static readonly string[] Symbols={"\uE77B","\uE8B9","\uE945","\uE80A","\uE8C1","\uE7FC","\uE90F","\uE9D9","\uE950","\uE8B7"};
     static readonly string[] Palette={"#B4A1F2","#81D5BF",Gold,"#9DAAF6","#E4ABCD","#EFA08D","#92BFF7","#BACE8C","#75C8DA",Muted};
-    readonly Dictionary<Mod,string> purposes=new Dictionary<Mod,string>();
-    string Purpose(Mod m){return purposes[m];}
-    static bool Has(string input,string pattern){return Regex.IsMatch(input,pattern,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);}
-    string Classify(Mod m){
-        string forced=p.Get(p.Kinds,m.Id);
-        if(Kinds.Contains(forced))return forced;
-        var label=m.Id+" "+m.Name;
-        if(Has(label,@"(Lib|Library|Framework|LibCompatibilityHelper)\b|前置库|框架|核心库"))return "前置库";
-        if(Has(label,@"compatfix|fix\b|perf(opt|compat)|优化|修复|补丁|performance"))return "性能与修复";
-        if(Has(label,@"locali[sz]ation|translation|汉化|翻译|文本|简体中文|text\b"))return "文本与翻译";
-        if(Has(label,@"icons?\b|cursor|图标|鼠标|光标|界面|\bui\b"))return "界面与图标";
-        if(Has(label,@"新角色|新卡牌|新增卡牌|新遗物|扩展包|(?:new|add|more)[ _-]?cards|newcharacter|newrelics"))return "玩法内容";
-        if(Has(label,@"portraits?|card[ _-]?(art|skin|back)|卡面|卡背|插画")||
-           ((m.Bundle!=""||m.Category.StartsWith("卡面"))&&Has(label,@"cards\b")))return "卡牌插画";
-        if(Has(label,@"anim(ation|mod|s\b)|\wfx\b|特效|动画|动效")||m.Category=="特效动画")return "特效与动画";
-        if(IsBody(m)||Has(label,@"skin|costume|皮肤|外观|立绘|换装"))return "角色外观";
-        if(Has(label,@"quick|advisor|helper|assist|工具|助手|辅助|快捷")||m.Category=="工具")return "便捷工具";
-        if(Has(m.Description,@"modding (utility|library|framework)|模组前置"))return "前置库";
-        return "待归类";
-    }
     HashSet<Mod> assigned;
     void Reclassify(){
+        Recognize();
         assigned=new HashSet<Mod>(Heroes.SelectMany(h=>ForHero(h)));
-        purposes.Clear();foreach(var m in All)purposes[m]=Classify(m);
     }
     void SetPurpose(IEnumerable<Mod> list,string choice){
         foreach(var x in list){
@@ -44,7 +24,7 @@ public partial class Manager {
         Edited();
     }
     void ChoosePurpose(List<Mod> list){
-        string chosen=Pick("设置用途",new[]{"自动识别"}.Concat(Kinds),"按名称、清单 ID 和已有分组推断。手动设置优先，不改变套装和启停状态。");
+        string chosen=Pick("设置用途",new[]{"自动识别"}.Concat(Kinds),"按名称、清单 ID 和模组说明推断。手动设置优先，不改变套装和启停状态。");
         if(chosen!=null)SetPurpose(list,chosen);
     }
     bool Faceted(string key){return key.StartsWith("t:")||key.StartsWith("c:")||key.StartsWith("h:")||key=="shared"||key=="none";}

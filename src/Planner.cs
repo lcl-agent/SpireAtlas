@@ -105,12 +105,16 @@ public partial class Manager {
         foreach(var kv in OutfitPlan(Outfits(hero),selected))kv.Key.On=kv.Value;
         Draw();
     }
-    Button Component(Mod m) {
+    Button Component(Mod m,bool inSet=false) {
         var dock=new DockPanel();
         var check=new Border{Width=19,Height=19,CornerRadius=new CornerRadius(5),BorderBrush=Ink(m.On?Green:"#596577"),BorderThickness=new Thickness(1),Background=Ink(m.On?"#26473F":"Transparent")};
         if(m.On){var t=Icon("\uE73E",Green,11);t.HorizontalAlignment=HorizontalAlignment.Center;check.Child=t;}
         DockIn(dock,check,Dock.Left);
         DockIn(dock,Label(m.Issues.Count>0?"需核对":m.NeedsApply?m.On==m.Original?"待归档":m.On?"待启用":"待停用":m.On?"已启用":"已停用",m.Issues.Count>0?Warn:m.NeedsApply?Gold:m.On?Green:Muted,12),Dock.Right,4);
+        if(inSet){
+            var kind=Label(IsBody(m)?"外观主体":Purpose(m),IsBody(m)?Gold:Muted,12);
+            kind.Width=68;DockIn(dock,kind,Dock.Right,6);
+        }
         var label=Label(m.Name,m.On?Light:Muted);DockIn(dock,label,Dock.Left,12);
         var btn=ButtonOf(dock,()=>SetMods(new[]{m},!m.On));
         btn.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -131,18 +135,19 @@ public partial class Manager {
         }
         var title=plain?"原版外观":OutfitName(group);
         var state=plain?"":group.Count==1?group[0].Version:group.Count(x=>x.On)+" / "+group.Count+" 件";
-        if(active)state=state==""?"已选择":(!plain&&!group.Any(m=>IsBody(m)&&m.On)?"仅组件    ":"已选择    ")+state;
+        if(active)state=state==""?"已选择":"已选择    "+state;
+        else if(!plain&&group.Any(m=>m.On))state="仅组件    "+state;
         DockIn(dock,Label(state,active?accent:Muted,12),Dock.Right);
-        var t=Label(title,active?accent:Light,14,true);DockIn(dock,t,Dock.Left,12);
         if(!plain){
             var assign=ButtonOf(Icon("\uEB9F",photo==null?Muted:accent,15),()=>ChooseCover(group));
             assign.Padding=new Thickness(8);assign.ToolTip=photo==null?"添加本地预览图":"更换或移除预览图";DockIn(dock,assign,Dock.Right,4);
         }
+        var t=Label(title,active?accent:Light,14,true);DockIn(dock,t,Dock.Left,12);
         var b=ButtonOf(dock,()=>SelectLook(hero,group));b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.ToolTip=title;b.Padding=new Thickness(12,plain?13:7,12,plain?13:7);
         body.Children.Add(b);
         if(!plain&&group.Count>1&&group.Any(m=>m.On)){
             var inner=new StackPanel{Margin=new Thickness(12,0,8,9)};
-            foreach(var item in group.OrderByDescending(IsBody).ThenBy(m=>m.Name))inner.Children.Add(Component(item));
+            foreach(var item in group.OrderByDescending(IsBody).ThenBy(m=>m.Name))inner.Children.Add(Component(item,true));
             body.Children.Add(inner);
         }
         parent.Children.Add(new Border{Background=Ink(active?"#12"+accent.Substring(1):"#1B212B"),BorderBrush=Ink(active?"#94"+accent.Substring(1):"#303744"),
@@ -168,9 +173,9 @@ public partial class Manager {
         DockIn(banner,Seal(i),Dock.Left,10);
         var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
         info.Children.Add(Label(hero,color,19,true));
-        info.Children.Add(Wrap("选中后可逐项调整组件。",Light,12));banner.Children.Add(info);
+        info.Children.Add(Wrap(groups.Count+" 套外观可选  ·  独立组件保持当前开关",Light,12));banner.Children.Add(info);
         body.Children.Add(new Border{Background=new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#32"+color.Substring(1)),(Color)ColorConverter.ConvertFromString("#1B212B"),0),
-            CornerRadius=new CornerRadius(10),Child=WithCover(banner,Cover(groups.FirstOrDefault(g=>g.Any(m=>m.On)))),Margin=new Thickness(0,0,6,15)});
+            CornerRadius=new CornerRadius(10),Child=WithCover(banner,Cover(groups.FirstOrDefault(HasActiveBody))),Margin=new Thickness(0,0,6,15)});
         var local=looks.Where(x=>x.Hero==hero).ToList();
         if(local.Count>0){
             var chips=new WrapPanel{Margin=new Thickness(0,0,0,10)};
@@ -186,13 +191,19 @@ public partial class Manager {
         var enabled=groups.Where(HasActiveBody).ToList();
         if(enabled.Count>1)body.Children.Add(Wrap("多套外观同时开启，请选择需要保留的一套。",Warn));
         OutfitCard(body,hero,color,null,enabled.Count==0);
-        foreach(var group in groups.OrderBy(g=>OutfitName(g)))OutfitCard(body,hero,color,group,group.Any(x=>x.On));
+        foreach(var group in groups.OrderBy(g=>OutfitName(g)))OutfitCard(body,hero,color,group,HasActiveBody(group));
         var related=ForHero(hero);var extras=related.Except(groups.SelectMany(g=>g)).ToList();
         if(extras.Count>0){
             var sub=Label("独立组件",Light,14,true);sub.Margin=new Thickness(0,11,0,6);body.Children.Add(sub);
-            foreach(var x in extras)body.Children.Add(Component(x));
+            foreach(var kind in Kinds){
+                var members=extras.Where(x=>Purpose(x)==kind).OrderBy(x=>x.Name).ToList();
+                if(members.Count==0)continue;
+                var label=Label(kind+"   ·   "+members.Count,Muted,12);label.Margin=new Thickness(10,9,0,3);
+                body.Children.Add(label);
+                foreach(var item in members)body.Children.Add(Component(item));
+            }
         }
-        if(groups.Count==0)body.Children.Add(Wrap("在模组库里选中主体和组件，点击「批量操作 → 创建外观套装」。"));
+        if(groups.Count==0)body.Children.Add(Wrap("没有识别到主体？在模组库选择皮肤，核对「角色」并把「搭配」设为外观主体。"));
         ActionButton(body,"在模组库中管理",()=>Navigate(related.Count==0?"all":"h:"+hero));
         var delta=related.Where(m=>m.NeedsApply).OrderByDescending(x=>x.On).ToList();
         box.Children.Add(Label("搭配预览",color,17,true));
@@ -211,8 +222,9 @@ public partial class Manager {
         if(ToApply.Count>delta.Count)ActionButton(box,"另有 "+(ToApply.Count-delta.Count)+" 项改动 · 查看全部",()=>Navigate("dirty"));
         Divider(box);
         box.Children.Add(Label("兼容性提醒",Light,14,true));
-        var shared=related.Where(m=>m.Bundle!=""&&HeroOf(m)!=""&&HeroOf(m)!=hero).ToList();
-        if(shared.Count>0)box.Children.Add(Wrap("套装包含其他角色的组件，请核对 "+string.Join("、",shared.Select(m=>m.Name)),Warn,12));
+        var bundles=new HashSet<string>(groups.SelectMany(g=>g).Where(IsBody).Select(m=>m.Bundle).Where(x=>x!=""));
+        var shared=All.Where(m=>bundles.Contains(m.Bundle)&&HeroOf(m)!=""&&HeroOf(m)!=hero).ToList();
+        if(shared.Count>0)box.Children.Add(Wrap("以下项目属于其他角色，不随本次换装切换 · "+string.Join("、",shared.Select(m=>m.Name)),Warn,12));
         var warnings=related.SelectMany(m=>m.Issues.Select(x=>m.Name+" · "+x)).Distinct().ToList();
         foreach(var warning in warnings)box.Children.Add(Wrap(warning,Warn,12));
         if(warnings.Count==0&&shared.Count==0)box.Children.Add(Wrap("当前角色未发现清单问题。",Green,12));
