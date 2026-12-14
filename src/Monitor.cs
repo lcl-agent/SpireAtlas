@@ -102,7 +102,7 @@ public partial class Manager {
            name.EndsWith(".json.off",StringComparison.OrdinalIgnoreCase))
             Interlocked.Increment(ref revision);
     }
-    bool Busy {get{return closed||installing||drawing||win.OwnedWindows.Count>0||
+    bool Busy {get{return closed||installing||drawing||activeMenu!=null||win.OwnedWindows.Count>0||
         System.Windows.Input.Mouse.LeftButton==System.Windows.Input.MouseButtonState.Pressed;}}
     // Watcher threads only invalidate. Wait for Steam's writes to settle before scanning a
     // separate snapshot. Only the dispatcher evaluates opt-in protection after validation.

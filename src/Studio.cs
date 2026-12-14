@@ -21,7 +21,9 @@ public partial class Manager {
     };
     void AssignHero(IEnumerable<Mod> mods) {
         var s=Pick("设置角色",Heroes.Concat(new[]{"通用模组","自动识别"}),"设置会覆盖自动识别结果，不改变分组。");
-        if(s==null)return;
+        if(s!=null)SetHero(mods,s);
+    }
+    void SetHero(IEnumerable<Mod> mods,string s){
         foreach(var m in mods)if(s=="自动识别")p.Heroes.Remove(m.Id);else p.Heroes[m.Id]=s=="通用模组"?"":s;
         Edited();
     }

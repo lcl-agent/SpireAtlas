@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Markup;
@@ -115,7 +116,8 @@ public partial class Manager {
         b.Height=sub?31:36;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         if(key.StartsWith("c:")||key.StartsWith("b:")) {
             b.ToolTip="右键管理 · 可将模组拖到这里";
-            b.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;ManageGroup(key);};
+            b.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;OpenMenu(GroupMenu(key),b,PlacementMode.MousePoint);};
+            b.PreviewKeyDown+=(s,e)=>{if(MenuKey(e)){e.Handled=true;OpenMenu(GroupMenu(key),b,PlacementMode.Right);}};
             b.AllowDrop=true;
             b.Drop+=(s,e)=>{if(e.Data.GetDataPresent(typeof(Mod[]))){e.Handled=true;Assign(((Mod[])e.Data.GetData(typeof(Mod[]))).ToList(),key);}};
         }
@@ -151,7 +153,7 @@ public partial class Manager {
         var tile=Tile(m,36);tile.Margin=new Thickness(0,0,12,0);DockIn(dock,tile,Dock.Left);
         var knob=new Border{Width=38,Height=21,CornerRadius=new CornerRadius(11),Background=Ink(m.On?Green:"#475264"),
             Child=new Border{Width=15,Height=15,Margin=new Thickness(3),CornerRadius=new CornerRadius(8),Background=Ink(m.On?"#15322B":"#D8E0EB"),HorizontalAlignment=m.On?HorizontalAlignment.Right:HorizontalAlignment.Left}};
-        var toggle=ButtonOf(knob,()=>SetMods(new[]{m},!m.On));toggle.ToolTip=m.On?"停用":"启用";toggle.Padding=new Thickness(5,10,5,10);
+        var toggle=ButtonOf(knob,()=>SetMods(new[]{m},!m.On));toggle.IsEnabled=!m.Pair;toggle.ToolTip=m.Pair?"请先核对清单冲突":m.On?"停用":"启用";toggle.Padding=new Thickness(5,10,5,10);
         DockIn(dock,toggle,Dock.Right);
         var star=ButtonOf(Icon(m.Star?"\uE735":"\uE734",m.Star?Gold:"#747F91",14),()=>Star(m));
         star.ToolTip=m.Star?"取消收藏":"收藏";DockIn(dock,star,Dock.Right,3);
@@ -166,9 +168,9 @@ public partial class Manager {
         sub.Margin=new Thickness(0,4,0,0);title.Children.Add(sub);title.ToolTip=m.Name+"\n"+m.File;
         DockIn(dock,title,Dock.Left);
         var row=new ListBoxItem{Content=dock,Tag=m};
-        row.PreviewMouseRightButtonDown+=(s,e)=>{if(!row.IsSelected)rows.SelectedItem=row;e.Handled=true;};
-        row.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;Batch();};
-        row.MouseDoubleClick+=(s,e)=>{if(!e.Handled)Note(m);};
+        row.PreviewMouseRightButtonDown+=(s,e)=>{TargetRow(row);e.Handled=true;};
+        row.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;TargetRow(row);OpenMenu(ModMenu(Selected),row,PlacementMode.MousePoint);};
+        row.MouseDoubleClick+=(s,e)=>{if(!e.Handled&&e.ChangedButton==MouseButton.Left&&!toggle.IsMouseOver&&!star.IsMouseOver)Note(m);};
         Point origin=new Point();bool hit=false;
         row.PreviewMouseLeftButtonDown+=(s,e)=>{origin=e.GetPosition(rows);hit=true;};
         row.MouseMove+=(s,e)=>{
@@ -190,6 +192,7 @@ public partial class Manager {
     }
     void Draw(string message="") {
         notice=message;drawing=true;TrackPlan();CheckPlan();
+        int anchor=rows.SelectedIndex;
         var selected=new HashSet<string>(Selected.Select(RowKey),StringComparer.OrdinalIgnoreCase);
         var scroll=ChildScroll(rows);double position=scroll==null?0:scroll.VerticalOffset;
         if(!PageExists(section))section="all";
@@ -198,7 +201,7 @@ public partial class Manager {
         Find<Grid>("LibraryView").Visibility=IsDashboard?Visibility.Collapsed:Visibility.Visible;
         shown=Results().ToList();rows.Items.Clear();
         foreach(var m in shown) {var row=Row(m);rows.Items.Add(row);if(selected.Contains(RowKey(m)))row.IsSelected=true;}
-        if(rows.SelectedIndex<0&&shown.Count>0)rows.SelectedIndex=0;
+        if(rows.SelectedIndex<0&&shown.Count>0)rows.SelectedIndex=Math.Max(0,Math.Min(anchor,shown.Count-1));
         if(scroll!=null)scroll.ScrollToVerticalOffset(position);
         Find<FrameworkElement>("Empty").Visibility=shown.Count==0?Visibility.Visible:Visibility.Collapsed;
         bool narrowed=query.Text!=""||filter!="全部状态";
@@ -239,12 +242,14 @@ public partial class Manager {
         bool planned=shown.Any(x=>x.NeedsApply);
         Txt("Stats").Text=shown.Count+" 个模组   ·   "+(planned?"计划启用 ":"已启用 ")+shown.Count(x=>x.On)+"   ·   "+(planned?"计划停用 ":"已停用 ")+shown.Count(x=>!x.On)+(list.Count>1?"   ·   选中 "+list.Count:"");
         Txt("Stats").ToolTip=Txt("Stats").Text;
+        Btn("Batch").Content=list.Count==1?"模组操作  ▾":"批量操作  ▾";
         Btn("Batch").IsEnabled=list.Count>0;Btn("SelectAll").IsEnabled=shown.Count>0;
         Btn("SelectAll").Content=shown.Count==list.Count && list.Count>0?"取消全选":"全选";
         if(section.StartsWith("w:"))ItemSummary(box);
         if(section.StartsWith("h:")){ActionButton(box,"编辑"+section.Substring(2)+"搭配",()=>OutfitMenu(section.Substring(2)));Divider(box);}
         if(section.StartsWith("b:")||section.StartsWith("c:")){
-            ActionButton(box,"管理当前"+(section.StartsWith("b:")?"套装":"分组"),()=>ManageGroup(section));Divider(box);
+            var manage=MenuButton("管理当前"+(section.StartsWith("b:")?"套装":"分组")+"  ▾",()=>GroupMenu(section));
+            box.Children.Add(manage);Divider(box);
         }
         if(list.Count==0){
             box.Children.Add(Label("模组详情",Light,16,true));box.Children.Add(Wrap("选择一个模组查看详情。按住 Ctrl 或 Shift 可以多选。"));
@@ -252,16 +257,19 @@ public partial class Manager {
         }
         if(list.Count>1){
             box.Children.Add(Label("已选择 "+list.Count+" 个模组",Light,17,true));
-            box.Children.Add(Wrap("启用 "+list.Count(x=>x.On)+"    停用 "+list.Count(x=>!x.On)));
-            ActionButton(box,"启用所选",()=>SetMods(list,true));ActionButton(box,"停用所选",()=>SetMods(list,false));
-            ActionButton(box,"创建外观套装",()=>MakeSet(list));ActionButton(box,"设置用途",()=>ChoosePurpose(list));ActionButton(box,"移入分组",()=>ChooseGroup(list,false));ActionButton(box,"加入套装",()=>ChooseGroup(list,true));Divider(box);
+            box.Children.Add(Wrap(Summary(list)+"    已收藏 "+list.Count(x=>x.Star)+" / "+list.Count));
+            box.Children.Add(MenuButton("批量操作  ▾",()=>ModMenu(list)));
+            box.Children.Add(Wrap("开关在应用后生效。收藏、分类和套装修改会立即保存。",Muted,12));Divider(box);
             foreach(var item in list)box.Children.Add(Wrap(item.Name));return;
         }
         var m=list[0];
         var head=new DockPanel();
         DockIn(head,Tile(m,42),Dock.Left);
-        var badge=Label(m.Previous!=null?(m.On?"计划启用":"计划停用"):m.Dirty?(m.On?"待启用":"待停用"):m.On?"已启用":"已停用",m.NeedsApply?Gold:m.On?Green:Muted,12,true);
+        var badge=Label(StatusLabel(m),StatusTone(m),12,true);
         badge.HorizontalAlignment=HorizontalAlignment.Right;DockIn(head,badge,Dock.Right);box.Children.Add(head);
+        var favorite=ButtonOf(Icon(m.Star?"\uE735":"\uE734",m.Star?Gold:Muted,16),()=>Star(m));
+        favorite.ToolTip=m.Star?"已收藏 · 点击取消":"未收藏 · 点击收藏";favorite.Padding=new Thickness(9,6,9,6);
+        DockIn(head,favorite,Dock.Left);head.LastChildFill=false;
         var name=Wrap(m.Name,Light,18);name.FontWeight=FontWeights.Bold;name.Margin=new Thickness(0,12,0,0);box.Children.Add(name);
         box.Children.Add(Wrap(m.Version+"    ·    "+(m.Author==""?"未知作者":m.Author),Muted,12));
         foreach(var err in m.Issues)box.Children.Add(Wrap(err,Warn));
@@ -279,12 +287,12 @@ public partial class Manager {
         if(m.Pair)ActionButton(box,"核对并归档旧清单",()=>Archive(m));
         if(m.Issues.Count>0)ActionButton(box,"检查所有依赖",Review);
         Divider(box);
-        Property(box,"用途",Purpose(m),()=>ChoosePurpose(list));
-        Property(box,"角色",HeroOf(m)==""?"设置角色":HeroOf(m),()=>AssignHero(new[]{m}));
+        MenuProperty(box,"用途",Purpose(m),menu=>PurposeChoices(menu,list));
+        MenuProperty(box,"角色",HeroOf(m)==""?"通用 / 未指定":HeroOf(m),menu=>RoleChoices(menu,list));
         Property(box,"搭配",RoleLabel(m),()=>SetBody(m));
         Property(box,"识别依据",p.Body.ContainsKey(m.Id)||p.Heroes.ContainsKey(m.Id)||p.Kinds.ContainsKey(m.Id)?"含手动设置":detected[m].Source,()=>InspectRecognition(m));
-        Property(box,"分组",m.Category==""?"未分组":m.Category.Replace("/"," / "),()=>ChooseGroup(list,false));
-        Property(box,"套装",m.Bundle==""?"加入套装":m.Bundle,()=>ChooseGroup(list,true));
+        MenuProperty(box,"分组",m.Category==""?"未分组":m.Category.Replace("/"," / "),menu=>GroupChoices(menu,list,false));
+        MenuProperty(box,"套装",m.Bundle==""?"未加入":m.Bundle,menu=>GroupChoices(menu,list,true));
         Property(box,"备注",m.Note==""?"添加备注":m.Note,()=>Note(m));
         if(m.Note.Length>16)box.Children.Add(Wrap(m.Note));
         Divider(box);
@@ -311,11 +319,11 @@ public partial class Manager {
     void FocusMod(Mod m){
         Navigate("all",null,true);rows.SelectedIndex=shown.IndexOf(m);if(rows.SelectedItem!=null)rows.ScrollIntoView(rows.SelectedItem);
     }
-    void Property(Panel host,string title,string value,Action act) {
+    Button Property(Panel host,string title,string value,Action act) {
         var d=new DockPanel();DockIn(d,Label(title,Muted,12),Dock.Left);DockIn(d,Icon("\uE76C",Muted,10),Dock.Right);
         var text=Label(value);text.TextAlignment=TextAlignment.Right;DockIn(d,text,Dock.Right,8);
         var b=ButtonOf(d,act);b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.ToolTip=value;
-        b.Padding=new Thickness(4,8,4,8);host.Children.Add(b);
+        b.Padding=new Thickness(4,8,4,8);host.Children.Add(b);return b;
     }
     void ActionButton(Panel parent,string title,Action act) {
         var b=ButtonOf(title,act,null);b.Margin=new Thickness(0,7,0,0);parent.Children.Add(b);
@@ -335,8 +343,7 @@ public partial class Manager {
         Wire("Presets",Presets);Wire("Status",()=>{if(UpdateCount>0&&section!="updates"&&!File.Exists(tx.Pending)&&notice=="")Navigate("updates");else Review();});Wire("Settings",Settings);Wire("Batch",Batch);
         Wire("Import",()=>Import(null));
         Wire("SelectAll",()=>{if(Selected.Count==shown.Count)rows.UnselectAll();else rows.SelectAll();});
-        Wire("Filter",()=>{var s=Pick("筛选模组",new[]{"全部状态","已启用","已停用","创意工坊","本地"});if(s!=null){filter=s;Draw();ScrollTop(rows);}});
-        Wire("Sort",()=>{var s=Pick("排序方式",new[]{"默认","名称","用途","分组","启用优先","来源"},"默认按收藏优先、名称升序排列。");if(s!=null){p.Sort=s;Save();Draw();ScrollTop(rows);}});
+        Wire("Filter",()=>Options(false));Wire("Sort",()=>Options(true));
         rows.SelectionChanged+=(s,e)=>Details();
         query.TextChanged+=(s,e)=>{if(!drawing){Draw();ScrollTop(rows);}};
         win.PreviewKeyDown+=(s,e)=>{
@@ -350,9 +357,11 @@ public partial class Manager {
             else if(e.Key==Key.Z&&Keyboard.Modifiers==ModifierKeys.Control)StepPlan(-1);
             else if(e.Key==Key.Y&&Keyboard.Modifiers==ModifierKeys.Control)StepPlan(1);
             else if(IsDashboard)return;
+            else if(MenuKey(e)&&rows.IsKeyboardFocusWithin&&Selected.Count>0)OpenMenu(ModMenu(Selected),(ListBoxItem)rows.SelectedItem,PlacementMode.Bottom);
             else if(e.Key==Key.A && Keyboard.Modifiers==ModifierKeys.Control)rows.SelectAll();
+            else if(!rows.IsKeyboardFocusWithin||Keyboard.FocusedElement is Button||Selected.Count==0)return;
             else if(e.Key==Key.Delete)SetMods(Selected,false);
-            else if(e.Key==Key.Space&&rows.IsKeyboardFocusWithin&&Selected.Count>0)SetMods(Selected,!Selected.All(x=>x.On));
+            else if(e.Key==Key.Space)SetMods(Selected,!Selected.All(x=>x.On));
             else return;e.Handled=true;
         };
         win.Drop+=(s,e)=>{var files=e.Data.GetData(DataFormats.FileDrop) as string[];

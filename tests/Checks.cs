@@ -23,6 +23,8 @@ public partial class Manager {
         Console.WriteLine("Local scan: {0} manifests, {1} planned on, {2} scan errors",All.Count,All.Count(x=>x.On),cat.Errors.Count);
         Console.WriteLine(string.Join(" | ",All.GroupBy(Purpose).Select(g=>g.Key+" "+g.Count())));
         Navigate("studio");Shot("local-home",1320,840);
+        var firstStar=All.Where(m=>m.Star&&m.On&&!m.NeedsApply).OrderByDescending(m=>m.Workshop!=""&&Purpose(m)=="便捷工具").FirstOrDefault();
+        if(firstStar!=null)MenuShot(ModMenu(new List<Mod>{firstStar}),"local-menu");
         Navigate("logs");Shot("local-logs",1320,840);Shot("local-logs-small",960,580);
         Console.WriteLine("Last session: {0} complete={1} menu={2} versionErrors={3} task={4} shutdown={5}",session.Total,session.Complete,session.MenuMs,session.VersionErrors,session.InvalidTasks,session.ShutdownMessages);
         Console.WriteLine("From previous load only: "+string.Join(", ",session.Ids.Except(All.Where(x=>x.On).Select(x=>x.Id),StringComparer.OrdinalIgnoreCase)));
@@ -62,6 +64,94 @@ public partial class Manager {
             var actions=(StackPanel)panel.Children[panel.Children.Count-1];
             ((Button)actions.Children[yes?1:0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+    static MenuItem FindCommand(ItemsControl menu,string title){
+        return menu.Items.OfType<MenuItem>().SingleOrDefault(x=>title.Equals(x.Tag));
+    }
+    static void ChooseCommand(ItemsControl menu,string title){
+        var item=FindCommand(menu,title);
+        if(item==null)throw new Exception("Missing action "+title);
+        item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    }
+    void MenuShot(ContextMenu menu,string name){
+        menu.Measure(new Size(600,600));
+        var size=menu.DesiredSize;
+        menu.Arrange(new Rect(size));menu.UpdateLayout();
+        if(size.Width<200||size.Height<80)throw new Exception("Unexpected menu dimensions "+size);
+        var bmp=new RenderTargetBitmap((int)Math.Ceiling(size.Width),(int)Math.Ceiling(size.Height),96,96,PixelFormats.Pbgra32);
+        bmp.Render(menu);
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
+        using(var file=File.Create(Path.Combine("tests",name+".png")))encoder.Save(file);
+    }
+    void TestMenus(){
+        Navigate("all");Shot("menu-base",1100,720);
+        var star=All.Single(m=>m.Id=="Common");var off=All.Single(m=>m.Id=="AmberCards");
+        var one=new List<Mod>{star};var two=new List<Mod>{star,off};
+        var single=ModMenu(one);MenuShot(single,"menu-single");
+        var name=System.Windows.Automation.AutomationProperties.GetName((MenuItem)single.Items[0]);
+        Checks.Test(name.Contains(star.Name)&&name.Contains("已启用")&&name.Contains("已收藏"),"menu announces name and actual states");
+        Checks.Test(FindCommand(single,"加入收藏")==null&&FindCommand(single,"取消收藏")!=null&&FindCommand(single,"启用模组")==null,"hide redundant commands");
+        ChooseCommand(single,"取消收藏");
+        Checks.Test(!star.Star&&!Prefs.Load(home).stars.ContainsKey(star.Id)&&Dirty.Count==0,"unfavorite saves immediately without pending switch");
+        single=ModMenu(one);ChooseCommand(single,"加入收藏");single=ModMenu(one);
+        ChooseCommand(single,"停用模组");
+        var planned=ModMenu(one);MenuShot(planned,"menu-staged");
+        Checks.Test(Dirty.Single()==star&&File.Exists(star.File)&&FindCommand(planned,"还原为启用")!=null,"single toggle stages, restore action replaces toggle");
+        ChooseCommand(planned,"还原为启用");
+        Checks.Test(Dirty.Count==0&&star.On,"restore only target switch");
+        var mixed=ModMenu(two);MenuShot(mixed,"menu-mixed");
+        Checks.Test(FindCommand(mixed,"添加备注…")==null&&FindCommand(mixed,"文件与来源")==null,"multi-selection excludes single-item tasks");
+        var power=FindCommand(mixed,"批量启停");
+        Checks.Test(FindCommand(power,"启用 1 项")!=null&&FindCommand(power,"停用 1 项")!=null,"mixed commands expose changed counts");
+        ChooseCommand(power,"启用 1 项");
+        Checks.Test(Dirty.Single()==off&&off.On,"mixed enable only touches disabled items");
+        StepPlan(-1);
+        ChooseCommand(FindCommand(ModMenu(two),"调整收藏"),"收藏其余 1 项");
+        Checks.Test(star.Star&&off.Star&&FindCommand(ModMenu(two),"调整收藏")==null,"mixed favorite becomes uniform");
+        ChooseCommand(ModMenu(new List<Mod>{off}),"取消收藏");
+        rows.UnselectAll();
+        Func<Mod,ListBoxItem> row=m=>rows.Items.Cast<ListBoxItem>().Single(x=>x.Tag==m);
+        row(star).IsSelected=row(off).IsSelected=true;
+        TargetRow(row(star));Checks.Test(Selected.Count==2,"right click selected row keeps selection");
+        var outsider=All.First(m=>!two.Contains(m));TargetRow(row(outsider));
+        Checks.Test(Selected.Single()==outsider,"right click outside selection retargets only that row");
+        var group=FindCommand(ModMenu(one),"分组");
+        Checks.Test(FindCommand(group,"移出分组")==null,"no remove action for ungrouped selection");
+        ChooseCommand(group,"特效动画");
+        Checks.Test(star.Category=="特效动画","submenu assigns group");
+        ChooseCommand(FindCommand(ModMenu(one),"分组"),"移出分组");
+        Checks.Test(star.Category=="","group removal");
+        ChooseCommand(FindCommand(ModMenu(one),"角色"),"储君");
+        Checks.Test(HeroOf(star)=="储君","role picker applies directly");
+        ChooseCommand(FindCommand(ModMenu(one),"角色"),"自动识别");
+        Navigate("b:琥珀王庭");query.Text="AmberCards";
+        var menu=GroupMenu("b:琥珀王庭");MenuShot(menu,"menu-group");
+        AnswerDialog(false);ChooseCommand(menu,"启用组内 4 项");
+        Checks.Test(Dirty.Count==0,"filtered group cancel preserves hidden switches");
+        AnswerDialog(true);ChooseCommand(GroupMenu("b:琥珀王庭"),"启用组内 4 项");
+        Checks.Test(Dirty.Count==4&&star.On,"confirmed full bundle change");
+        StepPlan(-1);Navigate("all");
+        Checks.Test(Dirty.Count==0&&ModMenu(new List<Mod>()).Items.Count==0,"one-step undo for group and no empty batch");
+        off.Pair=true;
+        var conflict=ModMenu(two);
+        Checks.Test(FindCommand(conflict,"核对清单冲突")!=null&&FindCommand(conflict,"批量启停")==null,"pair defers bulk toggles");
+        SetMods(two,false);
+        Checks.Test(star.On&&!off.On&&Dirty.Count==0,"conflict does not partially change selection");
+        off.Pair=false;
+        var side=MenuProperty(new StackPanel(),"分组","未分组",opts=>GroupChoices(opts,one,false));
+        side.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(activeMenu!=null&&FindCommand(activeMenu,"新建分组…")!=null&&FindCommand(activeMenu,"移出分组")==null,"detail panel shares contextual choices");
+        activeMenu.IsOpen=false;
+        var popup=ModMenu(two);popup.Opacity=0;
+        OpenMenu(popup,Btn("Batch"),System.Windows.Controls.Primitives.PlacementMode.Bottom);
+        Checks.Test(popup.IsOpen&&Busy&&win.OwnedWindows.Count==0,"native popup holds scan without modal owner");
+        popup.UpdateLayout();
+        var submenu=FindCommand(popup,"调整收藏");
+        var flyout=(System.Windows.Controls.Primitives.Popup)submenu.Template.FindName("PART_Popup",submenu);
+        flyout.Child.Opacity=0;submenu.IsSubmenuOpen=true;popup.UpdateLayout();
+        Checks.Test(flyout.IsOpen&&flyout.Child!=null,"native submenu opens");
+        submenu.IsSubmenuOpen=false;
+        popup.IsOpen=false;
     }
     void TestBrowsing(){
         var card=All.Single(m=>m.Id=="AmberCards");
@@ -379,7 +469,7 @@ public partial class Manager {
             item.On=item.Original;Navigate("all");
             rows.SelectAll();Checks.Test(Selected.Count==All.Count,"multi-select");
         }
-        TestBrowsing();CheckWorkshop();win.Close();
+        TestMenus();TestBrowsing();CheckWorkshop();win.Close();
         var saved=Prefs.Load(home);Checks.Test(saved.cats.Count==p.cats.Count&&saved.presets.Count==p.presets.Count,"roundtrip");
     }
 }
