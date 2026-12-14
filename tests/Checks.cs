@@ -58,6 +58,7 @@ public partial class Manager {
         var firstStar=All.Where(m=>m.Star&&m.On&&!m.NeedsApply).OrderByDescending(m=>m.Workshop!=""&&Purpose(m)=="便捷工具").FirstOrDefault();
         if(firstStar!=null)MenuShot(ModMenu(new List<Mod>{firstStar}),"local-menu");
         Navigate("logs");Shot("local-logs",1320,840);Shot("local-logs-small",960,580);
+        Console.WriteLine("Auxiliary data {0} / {1}",session.InvalidFiles.Count(cat.DataFiles.Contains),session.InvalidFiles.Count);
         Console.WriteLine("Last session: {0} complete={1} menu={2} versionErrors={3} task={4} shutdown={5}",session.Total,session.Complete,session.MenuMs,session.VersionErrors,session.InvalidTasks,session.ShutdownMessages);
         Console.WriteLine("From previous load only: "+string.Join(", ",session.Ids.Except(All.Where(x=>x.On).Select(x=>x.Id),StringComparer.OrdinalIgnoreCase)));
         Navigate("operations");Shot("local-operations",1320,840);
@@ -465,6 +466,17 @@ public partial class Manager {
         OrderDemo(false);
         Shot("library",1200,760);
         Shot("library-small",960,580);
+        Navigate("share");Shot("share",1200,760);
+        SaveSnapshot("常用组合",false);SaveSnapshot("常用组合",true);
+        Checks.Test(Snapshots().Count==1,"duplicate automatic snapshots collapsed");
+        var shareCode=ShareCode.Encode(cat);
+        var first=All.First();SetMods(new[]{first},!first.On);
+        AnswerDialog(false);CompareCode(shareCode,"test");
+        Checks.Test(Dirty.Count==1,"cancel import without changes");
+        AnswerDialog(true);CompareCode(shareCode,"test");
+        Checks.Test(!Dirty.Any(),"accepted code updates the plan only");
+        StepPlan(-1);Checks.Test(Dirty.Count==1,"import undo");
+        StepPlan(1);Navigate("all");Shot("library-small",960,580);
         Checks.Test(Txt("ProductCaption").ActualHeight>0&&Txt("ProductCaption").DesiredSize.Width<=Find<ColumnDefinition>("NavWidth").ActualWidth-18,"compact sidebar shows product caption");
         win.Close();
     }
@@ -533,6 +545,7 @@ public static class Checks {
         try {
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             NativeSwitches(Directory.CreateDirectory(Path.Combine(dir,"switches")).FullName);
+            TestAtlas(Directory.CreateDirectory(Path.Combine(dir,"atlas")).FullName);
             CheckSwitchPlan();
             TestOrder(Directory.CreateDirectory(Path.Combine(dir,"order")).FullName);
             LibraryFixture(Directory.CreateDirectory(Path.Combine(dir,"library")).FullName);
@@ -549,6 +562,11 @@ public static class Checks {
                 var clone=Directory.CreateDirectory(Path.Combine(dir,"real")).FullName;
                 var prefs=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STS2-ModManager");
                 foreach(var name in new[]{"library-v6.json","data.json","outfits.json","operations.log"})if(File.Exists(Path.Combine(prefs,name)))File.Copy(Path.Combine(prefs,name),Path.Combine(clone,name));
+                var real=Catalog.Load(Prefs.Load(clone));
+                var audit=ResourceScan.Run(real.All.Where(m=>m.On),System.Threading.CancellationToken.None);
+                Console.WriteLine("Active PCK {0} paths {1} overlap {2} skipped {3}",audit.Packs,audit.Paths,audit.Conflicts.Count,audit.Skipped.Count);
+                Console.WriteLine("Code size "+ShareCode.Encode(real).Length);
+                Console.WriteLine("Known engine metadata "+audit.Metadata.Count);
                 new Manager(clone,true,true).Smoke();
             }
             return 0;
@@ -670,6 +688,91 @@ public static class Checks {
         p.stars["Common"]=true;p.Save(dir);
     }
     // Exercise the same engine without constructing a window or running a draw.
+    static void TestAtlas(string dir){
+        var sample=Directory.CreateDirectory(Path.Combine(dir,"example")).FullName;
+        File.WriteAllText(Path.Combine(sample,"scores.json"),"{\"version\":1,\"ratings\":[]}");
+        File.WriteAllText(Path.Combine(sample,"broken.json"),"{\"version\":2,\"has_dll\":true}");
+        var seen=new Catalog();seen.Scan(sample,sample,false);
+        Test(seen.DataFiles.SetEquals(new[]{"scores.json"})&&seen.All.Count==0,"auxiliary data separate from incomplete mod manifests");
+        string release="{\"tag_name\":\"v7.0.1\",\"draft\":false,\"prerelease\":false}";
+        Test(ReleaseUpdate.Parse(release)=="7.0.1","stable release tag");
+        foreach(var invalid in new[]{release.Replace("v7.0.1","v7/../1"),release.Replace("false","true")}){
+            bool rejected=false;try{ReleaseUpdate.Parse(invalid);}catch(InvalidDataException){rejected=true;}
+            Test(rejected,"reject invalid or preview release");
+        }
+        var bytes=System.Text.Encoding.ASCII.GetBytes("abc");
+        string sums="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  A.zip\r\n";
+        Test(ReleaseUpdate.Verify(sums,"A.zip",bytes)&&!ReleaseUpdate.Verify(sums,"B.zip",bytes)&&
+            !ReleaseUpdate.Verify(sums+sums,"A.zip",bytes)&&!ReleaseUpdate.Verify(sums,"A.zip",new byte[]{1}),"update checks exact asset and SHA-256");
+        string game=Directory.CreateDirectory(Path.Combine(dir,"game")).FullName;
+        File.WriteAllText(Path.Combine(game,"SlayTheSpire2.exe"),"");
+        var folder=Directory.CreateDirectory(Path.Combine(game,"mods","Test")).FullName;
+        string json=Path.Combine(folder,"Test.json"),payload=Path.Combine(folder,"Test.dat");
+        File.WriteAllText(json,Manifest("Test"));File.WriteAllText(payload,"old");
+        var vault=new VersionVault(game,Mod.Parse(json,""));
+        string original=vault.Backup();
+        File.Move(json,json+".off");json+=".off";
+        File.WriteAllText(json,Manifest("Test").Replace("1.2.0","2.0.0"));File.WriteAllText(payload,"new");
+        var newer=new VersionVault(game,Mod.Parse(json,""));
+        newer.Restore(original);
+        Test(File.ReadAllText(payload)=="old"&&Mod.Parse(json,"").FileOff,"restore old package and preserve disabled switch");
+        vault=new VersionVault(game,Mod.Parse(json,""));
+        var rollback=vault.History().Single(x=>x.Value.Version=="2.0.0").Key;
+        vault.Restore(rollback);
+        Test(File.ReadAllText(payload)=="new"&&Mod.Parse(json,"").Version=="2.0.0","rollback itself is reversible");
+        File.WriteAllText(Path.Combine(original,"package","Test.dat"),"tampered");
+        bool blocked=false;try{newer.Restore(original);}catch(IOException){blocked=true;}
+        Test(blocked&&File.ReadAllText(payload)=="new","modified backup cannot replace active package");
+        blocked=false;try{new VersionVault(game,Mod.Parse(json,"123"));}catch(IOException){blocked=true;}
+        Test(blocked,"workshop excluded from local version switch");
+        File.WriteAllText(Path.Combine(folder,"Other.json"),Manifest("Other"));
+        blocked=false;try{newer.Backup();}catch(IOException){blocked=true;}
+        Test(blocked,"shared directories cannot be swapped");
+        var one=new Mod{Id="山河",Name="Private",Note="private note",Workshop="1234",Version="2.1",Original=false,On=true};
+        var two=new Mod{Id="Map",Name="Map",Workshop="",Version="1",Original=true,On=false};
+        var cat=new Catalog{All=new List<Mod>{one,two},GameVersion="0.115"};
+        string code=ShareCode.Encode(cat);
+        var share=ShareCode.Decode(code);
+        Test(share.Entries.Single().Id==one.Id&&share.Compare(cat).Changes.Count==0,"share code round trip");
+        Test(ShareCode.Decode(AtlasSnapshot.Capture(cat,"before",true).Code).Entries.Single().Id==two.Id,"snapshot uses actual switches");
+        one.Note="edited";one.Name="other";Test(ShareCode.Encode(cat)==code,"no personal metadata in code");
+        one.On=false;two.On=true;one.Version="2.2";
+        var diff=share.Compare(cat);
+        Test(diff.Versions.Count==1&&diff.Changes[one]&&!diff.Changes[two]&&!one.On&&two.On,"diff reveals version mismatch without mutation");
+        one.Workshop="456";
+        Test(share.Compare(cat).Missing.Single().Workshop=="1234"&&!share.Compare(cat).Compatible,"same ID different workshop blocked");
+        one.Workshop="1234";one.Pair=true;
+        Test(share.Compare(cat).Problems.Count>0,"ambiguous manifest blocks import");
+        foreach(string bad in new[]{"bad",code.Substring(0,15),code.Substring(0,5)+"ZZ"+code.Substring(7),new string('x',70000)}){
+            bool refused=false;try{ShareCode.Decode(bad);}catch(InvalidDataException){refused=true;}
+            Test(refused,"reject malformed share code");
+        }
+        var mods=new List<Mod>();
+        for(int v=2;v<=3;v++){
+            string id="Pack"+v;
+            string file=Path.Combine(dir,id+".json");
+            File.WriteAllText(file,Manifest(id));mods.Add(Mod.Parse(file,""));
+            using(var w=new BinaryWriter(File.Create(Path.Combine(dir,id+".pck")))){
+                w.Write(0x43504447);w.Write(v);w.Write(4);w.Write(5);w.Write(0);w.Write(0);w.Write(0L);
+                if(v==3)w.Write(128L);
+                w.BaseStream.Position=v==2?96:128;w.Write(5);
+                for(int i=0;i<5;i++){
+                    string path=i==3?"project.binary":i==4?".godot/uid_cache.bin":"res://demo/"+i;
+                    w.Write(path.Length);w.Write(System.Text.Encoding.UTF8.GetBytes(path));w.Write(0L);w.Write(1L);
+                    w.Write(Enumerable.Repeat((byte)(i==0?v:i==1?1:0),16).ToArray());w.Write(0);
+                }
+            }
+        }
+        var rs=ResourceScan.Run(mods,System.Threading.CancellationToken.None);
+        Test(rs.Packs==2&&rs.Paths==10&&rs.Metadata.Count==2&&rs.Identical==1&&rs.Conflicts.Count==2,"PCK 2 and 3 separate known identical paths");
+        File.WriteAllBytes(Path.Combine(dir,"Pack2.pck"),new byte[4]);
+        rs=ResourceScan.Run(mods,System.Threading.CancellationToken.None);
+        Test(rs.Skipped.Count==1&&rs.Packs==1&&!rs.Conflicts.Any(),"corrupt PCK excluded, remaining scan complete");
+        var log=Path.Combine(dir,"case.log");
+        File.WriteAllLines(log,new[]{"[ERROR] Failed to initialize mod 'Sample-1'","[INFO] Skipping loading mod B, it is set to disabled in settings"});
+        var s=Session.Read(log);
+        Test(s.Failed.Contains("Sample-1")&&s.Disabled.Contains("B")&&!s.Complete,"distinguish initialization error from disabled mod");
+    }
     static void CheckSwitchPlan(){
         Func<string,Mod> row=id=>new Mod{Id=id,Name=id,File=id+".json",Workshop="1",Account="one",Original=false,On=false};
         var a=row("A");var b=row("B");var c=row("C");

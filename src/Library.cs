@@ -79,7 +79,7 @@ public class Prefs {
     public Dictionary<string,List<string>> categories=new Dictionary<string,List<string>>();
     public List<string> Closed=new List<string>();
     public double Width=1320,Height=840;
-    public bool Max;
+    public bool Max,CheckUpdates;
     public int WorkshopGuard; // 0 manual, 1 identical re-downloads, 2 also verified upgrades
     public string Start="all";
     public Dictionary<string,bool> Body=new Dictionary<string,bool>();
@@ -151,10 +151,23 @@ public class Mod {
         Star=p.stars.ContainsKey(Id)&&p.stars[Id];
     }
     public static Mod Parse(string path,string workshop) {
+        bool unused;return Parse(path,workshop,out unused);
+    }
+    internal static Mod Parse(string path,string workshop,out bool dataFile) {
+        dataFile=false;
         if(new FileInfo(path).Length>1048576) return null;
         var snapshot=Data.Hash(path);
         var raw=System.IO.File.ReadAllText(path);
-        if(!raw.Contains("\"id\"") || !raw.Contains("\"name\"") || !raw.Contains("\"version\""))return null;
+        if(!raw.Contains("\"id\"") || !raw.Contains("\"name\"") || !raw.Contains("\"version\"")){
+            if(raw.Contains("\"version\"")&&workshop==""){
+                try{
+                    var data=Data.Json().Deserialize<Map>(raw);
+                    dataFile=data!=null&&data.ContainsKey("version")&&data.Count>1&&
+                        !new[]{"id","name","has_pck","has_dll","pck_name","dependencies","author"}.Any(data.ContainsKey);
+                }catch(ArgumentException){}catch(InvalidOperationException){}
+            }
+            return null;
+        }
         var o=Data.Json().Deserialize<Map>(raw);
         if(o==null || String.IsNullOrWhiteSpace(o.Str("id")) || String.IsNullOrWhiteSpace(o.Str("name")) || o.Str("version")=="")return null;
         if(!o.ContainsKey("has_pck")&&!o.ContainsKey("has_dll")&&!o.ContainsKey("pck_name")&&!(o.ContainsKey("author")&&o.ContainsKey("dependencies")))return null;
@@ -177,6 +190,8 @@ public class Catalog {
     public List<Mod> All=new List<Mod>();
     public List<string> Errors=new List<string>();
     public string GameVersion="";
+    // Match diagnostics against scanned files only. Never open a path supplied by the log.
+    internal readonly HashSet<string> DataFiles=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public bool NativeDisabled;
     public IEnumerable<Mod> Enabled(string id){return All.Where(m=>m.On&&Data.Same(m.Id,id));}
     public static bool Older(string current,string minimum) {
@@ -192,7 +207,9 @@ public class Catalog {
                 try {
                     if(Data.Link(f))continue;
                     string src=workshop?f.Substring(root.TrimEnd('\\').Length+1).Split('\\')[0]:"";
-                    var m=Mod.Parse(f,src);
+                    bool dataFile;
+                    var m=Mod.Parse(f,src,out dataFile);
+                    if(!workshop&&dataFile)DataFiles.Add(f.Substring(root.TrimEnd('\\').Length+1));
                     if(m!=null)All.Add(m);
                 } catch(Exception e){Errors.Add(f+" · "+e.Message);}
             }

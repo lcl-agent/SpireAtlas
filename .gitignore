@@ -9,6 +9,7 @@
 *.dll
 *.pck
 *.png
+!docs/images/*.png
 *.bat
 /STS2-ModManager.ps1
 /src/App.ico

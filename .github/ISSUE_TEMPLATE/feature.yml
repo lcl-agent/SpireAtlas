@@ -1,0 +1,16 @@
+name: 功能建议 / Feature request
+description: 说说你在游戏前后遇到的不便。 / Suggest a change to your workflow.
+body:
+  - type: textarea
+    id: usecase
+    attributes:
+      label: 你在什么情况下遇到了不便？ / What got in your way?
+      description: 请避免公开账号、私人路径或存档。 / Keep personal information and saves private.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: 你希望怎样完成这件事？ / What would you like to happen?
+    validations:
+      required: true

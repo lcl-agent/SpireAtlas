@@ -1,0 +1,42 @@
+name: 问题反馈 / Bug report
+description: 描述实际结果，让维护者能复现问题。 / Help reproduce a problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里的内容公开可见。请遮挡账号、用户名和完整路径，避免上传存档或完整日志。
+        This is public. Remove personal details and paths. Do not upload saves or full logs.
+  - type: input
+    id: version
+    attributes:
+      label: 管理器版本 / App version
+      placeholder: 7.0.0
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 游戏版本与系统 / Game version and Windows edition
+  - type: dropdown
+    id: source
+    attributes:
+      label: 模组来源 / Mod source
+      options:
+        - Steam 创意工坊 / Workshop
+        - 本地 / Local
+        - 混合 / Both
+        - 不确定或无关 / Unknown or unrelated
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 从哪个页面开始，依次点了什么？ / Which page and actions led to this?
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 期望结果和实际结果 / Expected and actual behavior
+      description: 可附脱敏后的错误提示或截图。 / Include a redacted error message or screenshot if helpful.
+    validations:
+      required: true

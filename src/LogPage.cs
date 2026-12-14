@@ -46,10 +46,28 @@ public partial class Manager {
         Divider(side);
         if(UpdateCount>0)ActionButton(side,"核对工坊更新  ·  "+UpdateCount,()=>Navigate("updates"));
         ActionButton(side,GuardLabel,GuardSettings);
+        ActionButton(side,"检查资源覆盖",ScanResources);
+        ActionButton(side,"本次以原版启动",Vanilla);
         if(session.Complete)ActionButton(side,"对比上次加载列表",CompareSession);
         if(File.Exists(LogFile))ActionButton(side,"打开游戏原始日志",()=>Open(LogFile));
         Divider(side);
         side.Children.Add(Wrap("左侧按模组 ID 对照上次加载和当前计划。差异也可能来自主动换装。游戏内已经加载的外观需重启游戏才能切换。",Muted,12));
+        if(session.Failed.Count>0||session.Disabled.Count>0||session.MenuMs==0&&session.Problem==""){
+            body.Children.Add(Wrap("启动诊断",Light,14));
+            foreach(var id in session.Failed.Take(12)){
+                var candidates=All.Where(x=>Data.Same(x.Id,id)).ToList();
+                var suspect=candidates.Count==1?candidates[0]:null;
+                var reason=suspect==null?"找不到唯一对应项，请核对模组来源和版本。":
+                    suspect.Issues.Count==0?"先核对模组版本，再尝试单独停用它进行对照。":string.Join(" · ",suspect.Issues);
+                LogCard(body,"加载报错  ·  "+(suspect==null?id:suspect.Name),reason,Warn,suspect==null?null:(Action)(()=>FocusMod(suspect)));
+            }
+            var skipped=All.Where(m=>session.Disabled.Contains(m.Id)&&m.On).ToList();
+            foreach(var skippedMod in skipped.Take(8))LogCard(body,"上次被游戏跳过  ·  "+skippedMod.Name,
+                "游戏日志明确记录为停用。核对当前开关，应用后重新启动。",Gold,()=>FocusMod(skippedMod));
+            if(session.Disabled.Count>0&&skipped.Count==0)LogCard(body,"上次按设置跳过 "+session.Disabled.Count+" 项","这些 ID 在当前计划中均未启用。",Muted);
+            if(session.MenuMs==0&&session.Problem=="")LogCard(body,"尚未读到进入主菜单的记录",
+                "游戏可能仍在启动。若启动中断，先用原版启动对照，再从「分享与快照」恢复之前的开关。",Gold);
+        }
         if(session.Problem!=""){LogCard(body,session.Problem,"游戏启动后，点右上角「重读日志」。",Muted);return;}
         var plan=new HashSet<string>(All.Where(m=>m.On).Select(m=>m.Id),StringComparer.OrdinalIgnoreCase);
         if(session.Complete){
@@ -81,9 +99,13 @@ public partial class Manager {
             LogCard(body,title,source+" 请求 Steam 更新项目 "+key+"。请求记录不能证明版本已变化。",Muted,open);
         }
         body.Children.Add(Wrap("游戏提示",Light,14));
-        var bad=session.InvalidFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var reported=session.InvalidFiles.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var bad=reported.Where(x=>!cat.DataFiles.Contains(x)).ToList();
+        var dataFiles=reported.Where(cat.DataFiles.Contains).ToList();
+        if(dataFiles.Count>0)LogCard(body,"可能是模组数据文件  ·  "+dataFiles.Count+" 项",
+            string.Join("\n",dataFiles.Take(6))+"\n本机文件含 version，但没有模组 ID、名称或加载标记。游戏曾尝试按清单读取，单凭此记录无法判定模组加载失败。",Muted);
         if(bad.Count>0){
-            var reason=session.VersionErrors>0?"其中 "+session.VersionErrors+" 次涉及 version 字段。":"";
+            var reason=dataFiles.Count==0&&session.VersionErrors>0?"其中 "+session.VersionErrors+" 次涉及 version 字段。":"";
             LogCard(body,"清单读取异常  ·  "+bad.Count+" 个文件",string.Join("\n",bad.Take(6))+
                 (bad.Count>6?"\n其余文件见原始日志。":"")+"\n"+reason+"数据文件也可能被扫描，需结合实际加载结果判断。",Warn);
         }
@@ -91,7 +113,7 @@ public partial class Manager {
         if(session.InvalidTasks>0)LogCard(body,"Invalid Task ID  ·  "+session.InvalidTasks+" 次","日志没有指明具体模组。",Muted);
         if(session.ShutdownMessages>0)LogCard(body,"退出时的资源提示  ·  "+session.ShutdownMessages+" 条","已合并同类引擎消息。单凭这些记录无法判断崩溃原因。",Muted);
         if(session.OtherErrors>0)LogCard(body,"其他错误  ·  "+session.OtherErrors+" 条","详见游戏原始日志。",Warn);
-        if(bad.Count+session.SkippedOptimizations+session.InvalidTasks+session.ShutdownMessages+session.OtherErrors==0)
+        if(reported.Count+session.SkippedOptimizations+session.InvalidTasks+session.ShutdownMessages+session.OtherErrors==0)
             body.Children.Add(Wrap("未匹配到已识别的错误。",Muted,12));
     }
     void ScrollLogTop(){Find<ScrollViewer>("StudioScroll").ScrollToTop();}

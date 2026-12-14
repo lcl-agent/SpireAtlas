@@ -19,11 +19,17 @@ public class Session {
     static readonly Regex Summary=new Regex(@"RUNNING MODDED! --- Loaded (\d+) mods");
     static readonly Regex Menu=new Regex(@"^\[INFO\] \[Startup\] Time to main menu: ([0-9,]+)ms");
     static readonly Regex BadFile=new Regex(@"trying to deserialize mod manifest json at path (.+\.json):?$",RegexOptions.IgnoreCase);
+    public readonly HashSet<string> Failed=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    public readonly HashSet<string> Disabled=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    static readonly Regex Failure=new Regex(@"\b(?:failed to (?:load|initialize)(?: the)? mod|(?:error|exception) (?:while )?(?:loading|initializing) mod)\s*[:=]?\s*['""]?([\w.-]{1,160})",RegexOptions.IgnoreCase);
+    static readonly Regex Skipped=new Regex(@"Skipping loading mod ([^,]+), it is set to disabled in settings",RegexOptions.IgnoreCase);
     bool afterManifest;
     void Consume(string line){
         if(afterManifest&&line.Contains("Path: $.version"))VersionErrors++;
         afterManifest=false;
         if(line.StartsWith("[INFO]")){
+            var skip=Skipped.Match(line);
+            if(skip.Success)Disabled.Add(skip.Groups[1].Value);
             var request=Request.Match(line);
             if(request.Success)WorkshopRequests[request.Groups[2].Value]=request.Groups[1].Value;
             var mod=Init.Match(line);
@@ -40,6 +46,8 @@ public class Session {
             if(MenuMs==0&&menu.Success)int.TryParse(menu.Groups[1].Value.Replace(",",""),out MenuMs);
             if(line.Contains("Quit confirmed")||line.Contains("NGame.Quit called"))Quit=true;
         }else if(line.StartsWith("[ERROR]")||line.StartsWith("ERROR:")||line.StartsWith("WARNING:")){
+            var failure=Failure.Match(line);
+            if(failure.Success)Failed.Add(failure.Groups[1].Value.TrimEnd('.'));
             var bad=BadFile.Match(line);
             if(bad.Success){
                 var path=bad.Groups[1].Value.Replace('/','\\');

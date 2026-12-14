@@ -149,6 +149,7 @@ public partial class Manager {
         string method=changes.Any(x=>x.NativeId!=null)?"工坊项目优先使用游戏开关，保留原清单。其他项仍按清单改名。":"仅改清单文件名。";
         if(!Confirm(title,hint+Preview(pending)+(report==""?"":"\n\n请先核对以下提醒\n"+report)+"\n\n"+method+"可用「撤回上次」恢复。","确认应用"))return false;
         if(!Rescan(true))return false;
+        if(!SnapshotBeforeApply())return false;
         tx.Commit(changes);
         foreach(var m in pending)p.Applied[m.Key]=batch.Enabled(m);
         Save();
@@ -243,9 +244,13 @@ public partial class Manager {
         finally{installing=false;panel.Children.Remove(overlay);stop.Dispose();}
     }
     void Settings(){
-        var a=Pick("设置与工具",new[]{GuardLabel,"选择游戏目录","选择工坊目录","运行日志","对比上次加载列表","导出模组清单","查看操作日志","打开数据目录","使用帮助"},"游戏    "+p.Game+"\n工坊    "+p.Workshop);
+        var a=Pick("设置与工具",new[]{GuardLabel,"选择游戏目录","选择工坊目录","分享与快照","检查资源覆盖","本次以原版启动","运行日志","对比上次加载列表","导出模组清单","查看操作日志","打开数据目录","管理器更新","使用帮助"},"游戏    "+p.Game+"\n工坊    "+p.Workshop);
         if(a==null)return;
         if(a==GuardLabel){GuardSettings();return;}
+        if(a=="管理器更新"){UpdateOptions();return;}
+        if(a=="分享与快照"){Navigate("share");return;}
+        if(a=="本次以原版启动"){Vanilla();return;}
+        if(a=="检查资源覆盖"){ScanResources();return;}
         if(a=="运行日志"){Navigate("logs");return;}
         if(a=="对比上次加载列表"){CompareSession();return;}
         if(a.StartsWith("选择")){

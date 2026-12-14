@@ -75,7 +75,7 @@ public partial class Manager {
     static void ScrollTop(ListBox list) { if(list.Items.Count>0)list.ScrollIntoView(list.Items[0]); }
     static bool InCategory(string value,string key) {return value==key||value.StartsWith(key+"/",StringComparison.Ordinal);}
     bool Match(Mod m,string key) {
-        if(key=="logs"||key=="operations"||key=="studio"||key=="presets"||key.StartsWith("edit:"))return false;
+        if(key=="logs"||key=="operations"||key=="studio"||key=="share"||key=="presets"||key.StartsWith("edit:"))return false;
         if(key.StartsWith("w:"))return m.Workshop==key.Substring(2);
         if(key.StartsWith("t:"))return Purpose(m)==key.Substring(2);
         if(key=="shared")return !assigned.Contains(m);
@@ -112,7 +112,7 @@ public partial class Manager {
         }
         var count=key.StartsWith("h:")?ForHero(key.Substring(2)).Count:All.Count(x=>Match(x,key));
         if(key=="order")DockIn(dock,Icon("\uE76C",Muted,10),Dock.Right,3);
-        else if(key!="logs")DockIn(dock,Label(key=="studio"?Heroes.Length.ToString():count.ToString(),active?Gold:"#95A2B4",12),Dock.Right);
+        else if(key!="logs"&&key!="share")DockIn(dock,Label(key=="studio"?Heroes.Length.ToString():count.ToString(),active?Gold:"#95A2B4",12),Dock.Right);
         var text=Label(title,fg,13,active);text.Margin=new Thickness(8,0,4,0);DockIn(dock,text,Dock.Left);
         var b=ButtonOf(dock,()=>{if(key=="order")ShowOrder();else Navigate(key);},active?"NavCurrent":"NavEntry");b.Padding=new Thickness(sub?32:11,0,11,0);
         b.Height=sub?31:36;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
@@ -133,6 +133,7 @@ public partial class Manager {
         if(UpdateCount>0||section=="updates")NavItem("工坊更新","updates","\uE895");
         if(section.StartsWith("w:"))NavItem("工坊项目",section,"\uE8B7");
         NavItem("加载顺序","order","\uE8CB");NavItem("运行日志","logs","\uE9D5");
+        NavItem("分享与快照","share","\uE72D");
         FacetMenu();
         if(p.bundles.Values.Any(x=>!String.IsNullOrWhiteSpace(x)))Heading("套装");foreach(string b in p.bundles.Values.Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x))NavItem(b,"b:"+b,"\uE8F1");
     }
@@ -237,6 +238,7 @@ public partial class Manager {
     void Details(){
         if(drawing)return;
         if(InLogs){LogPage();return;}
+        if(section=="share"){SharePage();return;}
         if(section=="presets"){PresetPage();return;}
         if(Editing){Editor(section.Substring(5));return;}
         if(section=="studio"){Studio();return;}
@@ -315,6 +317,7 @@ public partial class Manager {
         box.Children.Add(Wrap("ID    "+m.Id,Muted,12));
         box.Children.Add(Wrap("来源    "+m.Source+"  "+m.Workshop,Muted,12));
         if(m.MinGame!="")box.Children.Add(Wrap("最低游戏版本    "+m.MinGame,Muted,12));
+        if(m.Workshop==""&&!m.Pair)ActionButton(box,"版本备份与恢复",()=>VersionMenu(m));
         ActionButton(box,"打开所在文件夹",()=>Open(Path.GetDirectoryName(m.File)));
         if(Regex.IsMatch(m.Workshop,@"^\d+$"))ActionButton(box,"查看创意工坊页面",()=>Open("https://steamcommunity.com/sharedfiles/filedetails/?id="+m.Workshop));
     }
@@ -400,7 +403,7 @@ public partial class Manager {
                 Directory.CreateDirectory(dir);
                 var mgr=new Manager(dir);
                 app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true;mgr.ActionError(e.Exception);};
-                mgr.win.ContentRendered+=(s,e)=>{if(File.Exists(mgr.tx.Pending))mgr.Review();};
+                mgr.win.ContentRendered+=(s,e)=>{if(File.Exists(mgr.tx.Pending))mgr.Review();else if(mgr.p.CheckUpdates)mgr.CheckRelease(true);};
                 app.Run(mgr.win);
             }catch(Exception e){MessageBox.Show(e.ToString(),Product.Name+"启动失败");}
         }
