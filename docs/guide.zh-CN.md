@@ -4,12 +4,12 @@
 
 ## 下载与安装
 
-**[下载 Windows 安装版](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Setup.exe)**　·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Portable.zip)　·　[查看最新版本](https://github.com/lcl-agent/SpireAtlas/releases/latest)
+**[下载 Windows 安装版](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Setup.exe)**　·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Portable.zip)　·　[查看最新版本](https://github.com/lcl-agent/SpireAtlas/releases/latest)
 
-适用于 64 位 Windows 10 / 11，需 .NET Framework 4.8 或更高的 4.x 版本。当前安装包和程序未做代码签名。请从本仓库的 Releases 页面下载，可用同页的 [SHA256SUMS.txt](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SHA256SUMS.txt) 核对文件。
+适用于 64 位 Windows 10 / 11，需 .NET Framework 4.8 或更高的 4.x 版本。当前安装包和程序未做代码签名。请从本仓库的 Releases 页面下载，可用同页的 [SHA256SUMS.txt](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SHA256SUMS.txt) 核对文件。
 
-- **安装版**　退出旧版管理器，双击下载的 `SpireAtlas-7.1.0-Setup.exe` 安装包，按中文向导操作。默认安装到当前用户的应用目录，可从开始菜单打开「尖塔万象」，也可选择创建桌面快捷方式。
-- **免安装版**　解压 `SpireAtlas-7.1.0-Portable.zip` 后双击 `SpireManager.exe`。无需批处理脚本或编译工具。
+- **安装版**　退出旧版管理器，双击下载的 `SpireAtlas-7.2.0-Setup.exe` 安装包，按中文向导操作。默认安装到当前用户的应用目录，可从开始菜单打开「尖塔万象」，也可选择创建桌面快捷方式。
+- **免安装版**　解压 `SpireAtlas-7.2.0-Portable.zip` 后双击 `SpireManager.exe`。无需批处理脚本或编译工具。
 - **升级与卸载**　两种版本共用当前用户的配置。升级前请先处理待应用项并关闭管理器。在 Windows「已安装的应用」中卸载会保留配置、预设和模组文件。若想先恢复模组开关，请在卸载前操作。
 - **源代码**　GitHub 自动提供的 Source code 压缩包面向开发者，编译方法见[工程](#工程)。
 
@@ -26,7 +26,15 @@
 
 「检查资源覆盖」在后台读取计划启用模组的 Godot PCK v2 / v3 资源索引。按涉及的模组分组展示，点开一组可查看路径并跳转到相关模组。直接同名文件按摘要区分，导入映射和重定向的逻辑路径重合只提示核对，常见引擎元数据单列。加密、损坏或读取失败的包会提示跳过。结果不能判定代码兼容性、独立模型叠加或最终显示效果。
 
-部分游戏内换肤工具（如 Skin Changer 和 Sts2SkinManager）可以自行选择皮肤。管理器通过公开的工坊编号或模组 ID 给出提示，不读取这些工具的私有配置，也不自动改变它们的优先级。多套候选同时启用时请检查实际选择，缺失前置和重复 ID 仍按原规则提示。
+## 配合 Skin Changer 使用
+
+1. 单独订阅 [Skin Changer（皮肤切换器）](https://steamcommunity.com/sharedfiles/filedetails/?id=3787302680)，等待 Steam 下载完成，按 F5。不同皮肤包仍需另外安装。建议只启用一个换肤工具。
+2. 打开「角色搭配」，右侧显示安装来源、版本、计划开关和上次初始化记录。未启用时可加入启用计划，确认应用后再启动游戏。
+3. 打开「管理候选」。点击某个外观只切换主体，其他主体不会被挤掉，卡面、修复和特效要单独选。多选表示允许这些模组参与加载。切换器能否接管具体皮肤，还取决于包的实现。在游戏内选角或图鉴中选择实际外观和原版。
+4. 如果外观叠加，在「加载顺序」检查已启用的角色主体和卡图。切换器通常自行调整顺序。如果仍有候选排在它之前，可预览「将切换器移到它们之前」。该操作仅改草稿，保留其他条目的相对顺序，不越过切换器所需的前置。检查无误后保存并重启。游戏尚未登记的模组需先启动游戏并正常退出。
+5. 停用 Skin Changer 后恢复原有单选逻辑。全局预设、快照和分享码仍是开关清单，载入前注意候选增减，不含游戏内皮肤选择。上次日志明确记录切换器初始化时，「载入上次组合」会保留目前启用、上次未列出且未明确停用的候选主体和卡图。
+
+适配以公开模组 ID `Gurio.SkinChanger` 为主，工坊编号为 `3787302680`。只根据清单、已保存的加载顺序和游戏日志提示，不读取或改写切换器的私有设置。玩法模组、特殊代码皮肤以及多个工具并用仍需进游戏核对。Sts2SkinManager 仅保留基础识别。
 
 ## 本地模组版本
 
@@ -104,6 +112,8 @@
 右上角「模组预设」统一列出全局预设和角色搭配。点方案右侧「删除」并确认，只移除保存的方案，模组文件、当前开关和待应用更改都会保留。点「管理」可以重命名或覆盖全局预设。
 
 ## 换一套角色外观
+
+下面是未启用 Skin Changer 时的单选模式。
 
 1. 在「角色搭配」里找到角色，点「换搭配」。没有搭配时从模组库开始。
 2. 选择新搭配并核对具体增减项。整套联动可能包含全局图标、文本等。可勾选组件、点击右侧单项撤销，或点「还原此角色」。Ctrl+Z 和 Ctrl+Y 撤销和重做尚未应用的改动，最多保留 50 步。
@@ -191,7 +201,7 @@ Steam 可能在已停用的 `.json.off` 旁重新下载一份 `.json`。管理�
 - src/Rescan.cs 负责刷新与计划匹配，Workshop.cs 负责工坊项目视图
 - src/Monitor.cs 负责工坊监测和非阻塞提醒，Protection.cs 负责自动恢复停用状态与独立撤回
 - src/Session.cs、Operations.cs 与 LogPage.cs 负责日志读取、核对与展示
-- src/Studio.cs 和 Planner.cs 负责角色搭配和开关编辑界面
+- src/Studio.cs 和 Planner.cs 负责角色搭配和开关编辑界面，SkinIntegration.cs 负责识别游戏内切换器与管理候选
 - src/Navigation.cs 负责浏览历史与快捷键，Recognition.cs 负责外观、角色及组件识别，Facets.cs 负责分类视图，Presets.cs 负责预设管理
 - src/Covers.cs 管理本地预览图
 - src/Main.xaml、Window.cs、Actions.cs 负责界面和用户操作

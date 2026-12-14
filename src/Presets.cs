@@ -43,7 +43,7 @@ public partial class Manager {
         if(skipped.Count>0)summary+="\n重复或双清单保持原样 · "+string.Join("、",skipped);
         if(changes.Count==0){Info(name,summary);return;}
         summary+="\n\n"+string.Join("\n",changes.Select(x=>(x.Value?"＋  ":"－  ")+x.Key.Name));
-        if(!Confirm("载入  ·  "+name,summary,"载入计划"))return;
+        if(!Confirm("载入  ·  "+name,summary+SkinPlanNote(plan),"载入计划"))return;
         EditPlan(changes);
         Navigate(ToApply.Count>0?"dirty":"all");
         Draw("已载入 · "+name+"    "+ToApply.Count+" 项待应用");

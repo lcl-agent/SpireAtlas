@@ -8,7 +8,7 @@
 
 Manage Steam Workshop components and local mods in one library. Preview switch changes, check dependencies and compare a planned co-op setup with a friend.
 
-**[Windows installer 7.1.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Setup.exe)**　 ·　[Portable ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Portable.zip)　 ·　[Release notes](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SHA256SUMS.txt)
+**[Windows installer 7.2.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Setup.exe)**　 ·　[Portable ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Portable.zip)　 ·　[Release notes](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SHA256SUMS.txt)
 
 **The app and installer are in Simplified Chinese.** Requires 64-bit Windows 10 or 11 and .NET Framework 4.8. Releases are unsigned. Download from this repository and close the previous version before updating.
 
@@ -25,6 +25,10 @@ Manage Steam Workshop components and local mods in one library. Preview switch c
 Open **分享与快照**. Send a code with **复制当前分享码** or paste one with **粘贴分享码并对比**. Codes carry the game version and planned active mod IDs, sources and versions. Missing Workshop items link to their subscription pages. Check order, files and mod settings separately. Import previews a replacement plan and never downloads mods.
 
 ![Sharing, snapshots and launch checks](docs/images/share.png)
+
+## Optional Skin Changer integration
+
+Subscribe to [Skin Changer](https://steamcommunity.com/sharedfiles/filedetails/?id=3787302680) separately, wait for Steam and press F5. With the selector enabled, **角色搭配 → 管理候选** toggles one body at a time without disabling other candidates or changing their components. Choose the actual look in-game. **加载顺序** can propose moving the selector ahead of recognized skins. Review and save the draft explicitly. This integration does not read or write the selector’s private settings.
 
 ## Diagnose and recover
 

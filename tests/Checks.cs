@@ -10,6 +10,68 @@ using System.IO.Compression;
 using System.Collections.Generic;
 namespace Spire {
 public partial class Manager {
+    internal void CheckSkinChanger(){
+        win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
+        var tool=All.Single(SkinIntegration.Primary);
+        var north=All.Single(x=>x.Id=="NorthRegentSkin");
+        var south=All.Single(x=>x.Id=="SouthRegentSkin");
+        var card=All.Single(x=>x.Id=="RegentCardArt");
+        var utility=All.Single(x=>x.Id=="Helper");
+        Checks.Test(CandidateMode&&!IsBody(tool)&&Purpose(tool)=="便捷工具","official selector ID enables the integration");
+        Checks.Test(!SkinIntegration.Primary(new Mod{Id="Other",Workshop=SkinIntegration.Item})&&
+            SkinIntegration.Primary(new Mod{Id="gurio.skinchanger",Workshop=""}),"match local IDs without claiming workshop siblings");
+        Checks.Test(session.Ids.Contains(tool.Id)&&SkinIntegration.LastRun(tool,session).Contains("初始化"),"previous selector initialization is distinct from selection");
+        var log=new Session();log.Ids.Add(tool.Id);
+        Checks.Test(KeepUnlistedSkin(north,log)&&!KeepUnlistedSkin(utility,log),"do not drop an unlisted candidate during session restore");
+        log.Disabled.Add(north.Id);
+        Checks.Test(!KeepUnlistedSkin(north,log),"explicitly disabled entries stay disabled");
+        log.Disabled.Clear();log.Failed.Add(tool.Id);
+        Checks.Test(!KeepUnlistedSkin(north,log),"failed selector is not treated as managing a skin");
+        Checks.Test(Report()==""&&north.SkinHint!=""&&south.SkinHint!="","approved candidates no longer interrupt every launch");
+        Checks.Test(SkinPlanNote(new Dictionary<Mod,bool>{{tool,false},{north,false}}).Contains("移除 1"),"preset removal warning includes affected skins");
+        Navigate("studio");Shot("switcher-home",1180,730);
+        OutfitMenu("储君");Shot("switcher-editor",1000,650);
+        var chosen=Outfits("储君").Single(g=>g.Contains(north));
+        Checks.Test(chosen.Contains(card)&&!card.On,"disabled component in selected bundle");
+        SelectLook("储君",chosen);
+        Checks.Test(!north.On&&south.On&&!card.On&&tool.On&&utility.On&&Dirty.Count==1,"remove one candidate without touching other bodies, components or utilities");
+        SelectLook("储君",chosen);
+        Checks.Test(north.On&&south.On&&!card.On&&Dirty.Count==0,"add without switching competitors or card art");
+        StepPlan(-1);Checks.Test(!north.On&&south.On,"candidate change is undoable");StepPlan(1);
+        SelectLook("储君",null);Checks.Test(!Dirty.Any(),"in-game vanilla choice never disables every candidate");
+        SetMods(new[]{tool},false);
+        Checks.Test(!CandidateMode&&Report().Contains("多套外观"),"turning off selector restores conflict checks");
+        SelectLook("储君",chosen);
+        Checks.Test(north.On&&!south.On&&card.On,"normal single-selection behavior still available");
+        StepPlan(-1);StepPlan(-1);
+        Checks.Test(tool.On&&!Dirty.Any(),"undo restores candidate policy and original switches");
+        north.Gameplay=true;UpdatePlan();
+        Checks.Test(north.Issues.Any(x=>x.Contains("多套外观"))&&!SkinOrderTarget(north),"gameplay-mod warning survives active selector");
+        north.Gameplay=false;UpdatePlan();
+        var extra=new Mod{Id="Sts2SkinManager",Name="Another selector",Workshop="",File="other.json",On=true};
+        var mixed=new Catalog{All=new List<Mod>{tool,extra}};
+        Checks.Test(new PlanReview(mixed,m=>true).Report().Contains("多个换肤工具"),"warn when two selectors are active");
+        string save=Path.Combine(Directory.CreateDirectory(Path.Combine(SteamSettings,"demo")).FullName,"settings.save");
+        Data.Write(save,new{mod_settings=new{mods_enabled=true,mod_list=new[]{utility,north,south,card,tool}
+            .Select(m=>new{id=m.Id,source=m.Workshop==""?"mods_directory":"steam_workshop",is_enabled=m.Original}).ToArray()}});
+        var original=Data.Hash(save);
+        var editor=new OrderEditor(this);var w=editor.Window;
+        w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-21000;w.Top=-21000;w.Show();
+        ShotWindow(w,"switcher-order",930,660);
+        var plan=editor.plan;var initial=plan.Rows.ToList();
+        Checks.Test(plan.Switcher().Match==tool&&plan.EarlySkins(SkinOrderTarget).Count==2,"detect only enabled candidates before the selector");
+        plan.PrioritizeSwitcher(SkinOrderTarget);
+        Checks.Test(plan.Rows[0].Match==utility&&plan.Rows[1].Match==tool&&plan.Rows.Where(x=>x.Match!=tool)
+            .SequenceEqual(initial.Where(x=>x.Match!=tool))&&plan.EarlySkins(SkinOrderTarget).Count==0,"order proposal only moves selector");
+        plan.Step(true);
+        Checks.Test(plan.Rows.SequenceEqual(initial)&&Data.Hash(save)==original,"order undo does not write settings");
+        plan.Parents[plan.Switcher()].Add(plan.Rows[2]);
+        bool refused=false;try{plan.PrioritizeSwitcher(SkinOrderTarget);}catch(IOException){refused=true;}
+        Checks.Test(refused&&plan.Rows.SequenceEqual(initial),"never move selector across required dependency");
+        plan.Switcher().Enabled=false;
+        Checks.Test(plan.Switcher()==null&&!plan.EarlySkins(SkinOrderTarget).Any(),"disabled selector does not influence load order");
+        w.Close();win.Close();
+    }
     internal void ProfileChecks(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
         var row=All.Single(m=>m.Id=="Example");
@@ -584,6 +646,20 @@ public partial class Manager {
 }
 public static class Checks {
     public static void Test(bool pass,string title){if(!pass)throw new Exception(title);Console.WriteLine("PASS "+title);}
+    static void SkinChangerFixture(string dir){
+        var workshop=Directory.CreateDirectory(Path.Combine(dir,"workshop")).FullName;
+        var folder=Directory.CreateDirectory(Path.Combine(workshop,SkinIntegration.Item)).FullName;
+        var local=Directory.CreateDirectory(Path.Combine(dir,"mods")).FullName;
+        var p=new Prefs{Game=dir,Workshop=workshop};
+        p.bundles["NorthRegentSkin"]=p.bundles["RegentCardArt"]="月河";
+        p.Save(dir);
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        File.WriteAllText(Path.Combine(folder,"SkinChanger.json"),Manifest(SkinIntegration.Id).Replace("\"name\":\"Gurio.SkinChanger\"","\"name\":\"Skin Changer\""));
+        foreach(var id in new[]{"NorthRegentSkin","SouthRegentSkin","RegentCardArt","Helper"})
+            File.WriteAllText(Path.Combine(local,id+".json"+(id=="RegentCardArt"?".off":"")),Manifest(id));
+        File.WriteAllText(Path.Combine(dir,"godot.log"),"[INFO] Finished mod initialization for 'Example' ("+SkinIntegration.Id+").\n");
+        new Manager(dir,false).CheckSkinChanger();
+    }
     static void ResourceFixture(string dir){
         var token=System.Threading.CancellationToken.None;
         var mixed=ResourceProfile.Analyze(new[]{"Demo/animations/characters/silent/hero.skel.import","images/card_portraits/regent/card.png.import","images/packed/card_portraits/regent/other.webp","localization/en/characters.json"},token);
@@ -623,6 +699,7 @@ public static class Checks {
         var dir=Path.Combine(Path.GetTempPath(),"spire-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
         try {
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            SkinChangerFixture(Directory.CreateDirectory(Path.Combine(dir,"switcher")).FullName);
             ResourceFixture(Directory.CreateDirectory(Path.Combine(dir,"resources")).FullName);
             if(args.Length==1&&args[0]=="--resources"){
                 RecognitionFixture(Directory.CreateDirectory(Path.Combine(dir,"recognition")).FullName);

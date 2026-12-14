@@ -36,7 +36,7 @@ public partial class Manager {
     }
     List<List<Mod>> Outfits(string hero) {
         return All.Where(x=>HeroOf(x)==hero&&IsBody(x))
-            .Select(m=>Linked(m)?All.Where(x=>x.Bundle==m.Bundle&&(HeroOf(x)==hero||HeroOf(x)=="")).ToList():new List<Mod>{m}).ToList();
+            .Select(m=>Linked(m)?All.Where(x=>!IsSkinTool(x)&&x.Bundle==m.Bundle&&(HeroOf(x)==hero||HeroOf(x)=="")).ToList():new List<Mod>{m}).ToList();
     }
     string OutfitName(List<Mod> set){
         var m=set.First(IsBody);return Linked(m)?m.Bundle:m.Name;
@@ -59,7 +59,8 @@ public partial class Manager {
         var top=Stack("StudioTop");top.Children.Clear();
         var looks=Stack("Looks");looks.Children.Clear();
         var box=Stack("Details");box.Children.Clear();
-        var prompt=Wrap("选择角色搭配外观、卡面和特效。所有改动都可以先预览。",Muted);
+        bool candidates=CandidateMode;
+        var prompt=Wrap(candidates?"管理已启用的外观候选，在游戏内选择实际皮肤。":"选择角色搭配外观、卡面和特效。所有改动都可以先预览。",Muted);
         prompt.Margin=new Thickness(0,0,0,14);top.Children.Add(prompt);
         for(int i=0;i<Heroes.Length;i++){
             var hero=Heroes[i];var color=Colors[i];
@@ -69,11 +70,11 @@ public partial class Manager {
             var row=new DockPanel{Height=92};
             DockIn(row,Seal(i),Dock.Left,14);
             var side=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(6,0,12,0)};
-            var choose=ButtonOf("换搭配",()=>OutfitMenu(hero));
+            var choose=ButtonOf(candidates?(outfits.Count>0?"管理候选":"查看搭配"):"换搭配",()=>OutfitMenu(hero));
             choose.Foreground=Ink(color);choose.Background=Ink("#18"+color.Substring(1));choose.Padding=new Thickness(13,6,13,6);
             side.Children.Add(choose);
             var more=ButtonOf("相关模组  "+related.Count,()=>Navigate("h:"+hero));more.FontSize=12;more.Foreground=Ink(Muted);more.Padding=new Thickness(6,6,6,2);side.Children.Add(more);
-            var picture=on.Count==1&&HasActiveBody(on[0])?Cover(on[0]):null;
+            var picture=!candidates&&on.Count==1&&HasActiveBody(on[0])?Cover(on[0]):null;
             if(picture!=null)side.Background=Ink("#D5191E26");
             DockIn(row,side,Dock.Right);
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
@@ -88,7 +89,9 @@ public partial class Manager {
             else if(on.Count>1)current=(bodies==0?"仅组件  ·  ":"混搭  ·  ")+current;
             else if(on.Count==1&&on[0].Any(m=>!m.On))current+="  ·  部分启用";
             if(on.Count==1&&!on[0].Any(m=>IsBody(m)&&m.On))current="仅组件  ·  "+OutfitName(on[0]);
-            var now=Label(current,bodies>1&&!selector?Warn:Light,14);now.Margin=new Thickness(0,7,0,0);now.ToolTip=current;body.Children.Add(now);
+            if(candidates)current=outfits.Count==0?(related.Count==0?"尚未发现角色外观":"仅有独立组件"):
+                bodies==0?"尚未启用外观主体":"已启用 "+bodies+" 个主体    ·    游戏内选择";
+            var now=Label(current,!candidates&&bodies>1&&!selector?Warn:Light,14);now.Margin=new Thickness(0,7,0,0);now.ToolTip=current;body.Children.Add(now);
             DockIn(row,body,Dock.Left);
             var bg=new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#28"+color.Substring(1)),(Color)ColorConverter.ConvertFromString("#051E222B"),0);
             var card=new Border{Background=Ink("#1B2029"),CornerRadius=new CornerRadius(10),Margin=new Thickness(0,0,6,10),
@@ -106,6 +109,7 @@ public partial class Manager {
             b.Padding=new Thickness(2);stats.Children.Add(b);
         }
         box.Children.Add(stats);Divider(box);
+        SkinPanel(box);
         if(UpdateCount>0)ActionButton(box,"核对工坊更新  ·  "+UpdateCount+" 项",()=>Navigate("updates"));
         var unknown=All.Where(m=>IsBody(m)&&HeroOf(m)=="").ToList();
         if(unknown.Count>0)ActionButton(box,"未指定角色的外观  ·  "+unknown.Count+" 项",()=>{
@@ -135,7 +139,7 @@ public partial class Manager {
             ActionButton(box,"对比上次加载列表",CompareSession);
         }
         ActionButton(box,"保存或载入全局预设",Presets);
-        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配","首次打开会自动识别角色和外观主体。点模组详情里的「识别依据」可查看来源或手动纠正。自定义分组不会影响换装。把需要一起切换的卡面、图标和文本加入同名套装。\n\n每套只需一个主体。不同套装视为备选外观，独立效果不会跟随切换。角色可自动识别，也可手动纠正。"));
+        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配",(CandidateMode?"切换器启用时，点击候选只改变该主体。套装组件可分别设置，原版在游戏内选择。停用切换器后恢复单选。\n\n":"")+"首次打开会自动识别角色和外观主体。点模组详情里的「识别依据」可查看来源或手动纠正。自定义分组不会影响换装。把需要一起切换的卡面、图标和文本加入同名套装。\n\n每套只需一个主体。不同套装视为备选外观，独立效果不会跟随切换。角色可自动识别，也可手动纠正。"));
     }
 }
 }

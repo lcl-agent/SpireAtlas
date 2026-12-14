@@ -68,7 +68,7 @@ public partial class Manager {
         var checks=InspectPlan(m=>changes.ContainsKey(m)?changes[m]:m.On).Report();
         if(checks!="")summary+="\n\n请先核对\n"+checks;
         summary+="\n\n将替换当前开关计划，未列入的模组会计划停用。不会安装文件或更换版本。点「应用更改」才会写入。";
-        if(!Confirm("组合对比",summary,result.Compatible?"载入待应用":"仅载入开关"))return;
+        if(!Confirm("组合对比",summary+SkinPlanNote(changes),result.Compatible?"载入待应用":"仅载入开关"))return;
         EditPlan(changes);Navigate("dirty");
     }
     void SharePage(){

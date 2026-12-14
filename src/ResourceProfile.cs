@@ -127,8 +127,7 @@ public partial class Manager {
         finally{if(profileTask==cancel)profileTask=null;cancel.Dispose();}
     }
     internal static bool IsSkinTool(Mod m){
-        return m.Workshop=="3787302680"||Data.Same(m.Id,"SkinChanger")||
-            Data.Same(m.Id,"STS2SkinChanger")||Data.Same(m.Id,"Sts2SkinManager");
+        return SkinIntegration.Selector(m);
     }
     string SkinAdvice(){
         var tools=All.Where(m=>m.On&&IsSkinTool(m)).Select(m=>m.Name).ToList();

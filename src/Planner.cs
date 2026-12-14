@@ -46,7 +46,7 @@ public partial class Manager {
     }
     List<Mod> ForHero(string hero){
         var linked=Outfits(hero).SelectMany(g=>g);
-        return linked.Concat(All.Where(x=>HeroOf(x)==hero)).Distinct().ToList();
+        return linked.Concat(All.Where(x=>HeroOf(x)==hero)).Where(m=>!IsSkinTool(m)).Distinct().ToList();
     }
     void MakeSet(List<Mod> members){
         if(members.Any(x=>All.Count(y=>Data.Same(y.Id,x.Id))!=1)){
@@ -93,11 +93,15 @@ public partial class Manager {
         var summary=changes.Count==0?"已匹配的项目无需调整。":string.Join("\n",changes);
         if(skipped.Any())summary+="\n\n已跳过缺失、重复或不再关联的项目\n"+string.Join("\n",skipped);
         if(changes.Count==0){Info(look.Name,summary);return;}
-        if(!Confirm(look.Hero+"  /  "+look.Name,summary+"\n\n新安装和未记录的项目保持原样。","载入搭配"))return;
+        if(!Confirm(look.Hero+"  /  "+look.Name,summary+SkinPlanNote(plan)+"\n\n新安装和未记录的项目保持原样。","载入搭配"))return;
         EditPlan(plan);
         if(section=="presets")OutfitMenu(look.Hero);else Draw();
     }
     void SelectLook(string hero,List<Mod> selected){
+        if(CandidateMode){
+            if(selected!=null)ChangeCandidate(selected);
+            return;
+        }
         EditPlan(OutfitPlan(Outfits(hero),selected));
         Draw();
     }
@@ -119,10 +123,14 @@ public partial class Manager {
     }
     void OutfitCard(Panel parent,string hero,string accent,List<Mod> group,bool active){
         bool plain=group==null;
+        bool multiple=CandidateMode&&!plain;
         var body=new StackPanel();
         var dock=new DockPanel();
         var dot=new Border{Width=17,Height=17,CornerRadius=new CornerRadius(10),BorderThickness=new Thickness(1.5),BorderBrush=Ink(active?accent:"#637086")};
-        if(active)dot.Child=new Border{Background=Ink(accent),CornerRadius=new CornerRadius(6),Margin=new Thickness(3)};
+        if(multiple){
+            dot.CornerRadius=new CornerRadius(4);
+            if(active)dot.Child=Icon("\uE73E",accent,11);
+        }else if(active)dot.Child=new Border{Background=Ink(accent),CornerRadius=new CornerRadius(6),Margin=new Thickness(3)};
         DockIn(dock,dot,Dock.Left);
         var photo=Cover(group);
         if(photo!=null){
@@ -131,7 +139,8 @@ public partial class Manager {
         }
         var title=plain?"原版外观":OutfitName(group);
         var state=plain?"":group.Count==1?group[0].Version:group.Count(x=>x.On)+" / "+group.Count+" 件";
-        if(active)state=state==""?"已选择":"已选择    "+state;
+        if(multiple)state=CandidateGroup(group)?(active?"已加入候选":"加入候选"):(active?"主体已开":"主体已关");
+        else if(active)state=state==""?"已选择":"已选择    "+state;
         else if(!plain&&group.Any(m=>m.On))state="仅组件    "+state;
         DockIn(dock,Label(state,active?accent:Muted,12),Dock.Right);
         if(!plain){
@@ -139,11 +148,11 @@ public partial class Manager {
             assign.Padding=new Thickness(8);assign.ToolTip=photo==null?"添加本地预览图":"更换或移除预览图";DockIn(dock,assign,Dock.Right,4);
         }
         var t=Label(title,active?accent:Light,14,true);DockIn(dock,t,Dock.Left,12);
-        var b=ButtonOf(dock,()=>SelectLook(hero,group));b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.ToolTip=title;b.Padding=new Thickness(12,plain?13:7,12,plain?13:7);
+        var b=ButtonOf(dock,()=>SelectLook(hero,group));b.HorizontalContentAlignment=HorizontalAlignment.Stretch;b.ToolTip=multiple?title+" · 只"+(active?"停用":"启用")+"主体，组件单独设置":title;b.Padding=new Thickness(12,plain?13:7,12,plain?13:7);
         body.Children.Add(b);
-        if(!plain&&group.Count>1&&group.Any(m=>m.On)){
+        if(!plain&&group.Count>1&&(multiple||group.Any(m=>m.On))){
             var inner=new StackPanel{Margin=new Thickness(12,0,8,9)};
-            foreach(var item in group.OrderByDescending(IsBody).ThenBy(m=>m.Name))inner.Children.Add(Component(item,true));
+            foreach(var item in group.Where(m=>!multiple||!IsBody(m)).OrderByDescending(IsBody).ThenBy(m=>m.Name))inner.Children.Add(Component(item,true));
             body.Children.Add(inner);
         }
         parent.Children.Add(new Border{Background=Ink(active?"#12"+accent.Substring(1):"#1B212B"),BorderBrush=Ink(active?"#94"+accent.Substring(1):"#303744"),
@@ -152,6 +161,7 @@ public partial class Manager {
     void Editor(string hero){
         int i=Array.IndexOf(Heroes,hero);
         var color=Colors[i];var groups=Outfits(hero);
+        bool candidates=CandidateMode;
         var top=Stack("StudioTop");var body=Stack("Looks");var box=Stack("Details");
         top.Children.Clear();body.Children.Clear();box.Children.Clear();
         Txt("Title").Text="角色搭配   /   "+hero;
@@ -169,9 +179,9 @@ public partial class Manager {
         DockIn(banner,Seal(i),Dock.Left,10);
         var info=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
         info.Children.Add(Label(hero,color,19,true));
-        info.Children.Add(Wrap(groups.Count+" 套外观可选  ·  独立组件保持当前开关",Light,12));banner.Children.Add(info);
+        info.Children.Add(Wrap(candidates?"Skin Changer   ·   已开 "+groups.Count(HasActiveBody)+" / "+groups.Count+" 个主体   ·   可多选":groups.Count+" 套外观可选  ·  独立组件保持当前开关",Light,12));banner.Children.Add(info);
         body.Children.Add(new Border{Background=new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#32"+color.Substring(1)),(Color)ColorConverter.ConvertFromString("#1B212B"),0),
-            CornerRadius=new CornerRadius(10),Child=WithCover(banner,Cover(groups.FirstOrDefault(HasActiveBody))),Margin=new Thickness(0,0,6,15)});
+            CornerRadius=new CornerRadius(10),Child=WithCover(banner,candidates?null:Cover(groups.FirstOrDefault(HasActiveBody))),Margin=new Thickness(0,0,6,15)});
         var local=looks.Where(x=>x.Hero==hero).ToList();
         if(local.Count>0){
             var chips=new WrapPanel{Margin=new Thickness(0,0,0,10)};
@@ -185,8 +195,14 @@ public partial class Manager {
         }
         if(lookError!=null)body.Children.Add(Wrap("搭配文件读取失败 · "+lookError,Warn));
         var enabled=groups.Where(HasActiveBody).ToList();
-        if(enabled.Count>1)body.Children.Add(Wrap("多套外观同时开启，请选择需要保留的一套。",Warn));
-        OutfitCard(body,hero,color,null,enabled.Count==0);
+        if(candidates){
+            var note=Wrap("点击只切换这套外观的主体，其他候选和组件保持原样。实际皮肤或原版请在游戏内选择。",Muted,12);
+            note.Margin=new Thickness(2,0,9,10);body.Children.Add(note);
+            if(groups.Any(g=>!CandidateGroup(g)))body.Children.Add(Wrap("带玩法或有清单冲突的模组需单独核对，切换器可能无法接管。",Gold,12));
+        }else{
+            if(enabled.Count>1)body.Children.Add(Wrap("多套外观同时开启，请选择需要保留的一套。",Warn));
+            OutfitCard(body,hero,color,null,enabled.Count==0);
+        }
         foreach(var group in groups.OrderBy(g=>OutfitName(g)))OutfitCard(body,hero,color,group,HasActiveBody(group));
         var related=ForHero(hero);var extras=related.Except(groups.SelectMany(g=>g)).ToList();
         if(extras.Count>0){
@@ -220,6 +236,7 @@ public partial class Manager {
         box.Children.Add(Label("兼容性提醒",Light,14,true));
         var advice=SkinAdvice();
         if(advice!="")box.Children.Add(Wrap(advice,Gold,12));
+        if(candidates)ActionButton(box,"核对加载顺序",ShowOrder);
         ActionButton(box,"检查资源覆盖",ScanResources);
         var bundles=new HashSet<string>(groups.SelectMany(g=>g).Where(IsBody).Select(m=>m.Bundle).Where(x=>x!=""));
         var shared=All.Where(m=>bundles.Contains(m.Bundle)&&HeroOf(m)!=""&&HeroOf(m)!=hero).ToList();

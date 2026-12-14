@@ -122,7 +122,9 @@ public partial class Manager {
                 Check();
                 var preview=plan.Rows.Select((x,i)=>new{row=x,num=i+1}).Where(x=>x.row.Slot+1!=x.num)
                     .Select(x=>(x.row.Slot+1)+" → "+x.num+"    "+x.row.Name);
-                if(!Ask("保存加载顺序？","仅调整游戏设置中的模组顺序，开关不变。保存前自动备份，下次启动生效。\n\n"+
+                var early=plan.EarlySkins(app.SkinOrderTarget);
+                string hint=early.Count==0?"":"有 "+early.Count+" 项外观或卡图排在 Skin Changer 之前，可能会提前加载。\n\n";
+                if(!Ask("保存加载顺序？",hint+"仅调整游戏设置中的模组顺序，开关不变。保存前自动备份，下次启动生效。\n\n"+
                     string.Join("\n",plan.Warnings.Concat(preview)),"保存顺序"))return;
                 var fresh=Catalog.Load(app.p,app.useGameData);
                 if(fresh.All.Count!=app.All.Count||fresh.All.Any(x=>x.Previous!=null||
@@ -263,6 +265,23 @@ public partial class Manager {
                     b.Content=text;b.ToolTip=other.Name;b.HorizontalContentAlignment=HorizontalAlignment.Left;b.Padding=new Thickness(0,5,0,5);
                     side.Children.Add(b);
                 }
+            }
+            if(plan.Switcher()!=null){
+                Divider(side);
+                var early=plan.EarlySkins(app.SkinOrderTarget);
+                side.Children.Add(Label("Skin Changer",Gold,14,true));
+                if(early.Count>0){
+                    side.Children.Add(Wrap(early.Count+" 项排在切换器之前，可能提前加载。",Gold,12));
+                    side.Children.Add(Wrap(string.Join("、",early.Take(4).Select(x=>x.Name))+(early.Count>4?"…":""),Muted,12));
+                    var nudge=B("将切换器移到它们之前",()=>Change(()=>{
+                        plan.PrioritizeSwitcher(app.SkinOrderTarget);
+                        selected=plan.Switcher();
+                    }));
+                    nudge.Margin=new Thickness(0,7,0,5);
+                    nudge.IsEnabled=app.ToApply.Count==0&&plan.Block==""&&plan.Warnings.Count==0&&plan.Conflicts().Count==0;
+                    side.Children.Add(nudge);
+                    side.Children.Add(Wrap("只调整草稿，可撤销。保存后重启游戏再核对。",Muted,12));
+                }else side.Children.Add(Wrap("已记录的启用项里，未发现外观或卡图排在切换器之前。",Muted,12));
             }
             foreach(string warning in plan.Warnings.Concat(plan.Conflicts()).Distinct())side.Children.Add(Wrap(warning,Warn,12));
             Divider(side);

@@ -51,7 +51,8 @@ public partial class Manager {
         if(session.Complete)ActionButton(side,"对比上次加载列表",CompareSession);
         if(File.Exists(LogFile))ActionButton(side,"打开游戏原始日志",()=>Open(LogFile));
         Divider(side);
-        side.Children.Add(Wrap("左侧按模组 ID 对照上次加载和当前计划。差异也可能来自主动换装。游戏内已经加载的外观需重启游戏才能切换。",Muted,12));
+        bool managed=SkinIntegration.Logged(session,All);
+        side.Children.Add(Wrap(managed?"上次记录了 Skin Changer 初始化。列表只表示初始化记录，不代表游戏里的皮肤选择。候选可能按需加载。":"左侧按模组 ID 对照上次加载和当前计划。差异也可能来自主动换装。模组开关在下次启动后生效。",Muted,12));
         if(session.Failed.Count>0||session.Disabled.Count>0||session.MenuMs==0&&session.Problem==""){
             body.Children.Add(Wrap("启动诊断",Light,14));
             foreach(var id in session.Failed.Take(12)){
@@ -78,6 +79,7 @@ public partial class Manager {
                 var matches=All.Where(x=>Data.Same(x.Id,id)).ToList();
                 var mod=matches.Count==1?matches[0]:null;
                 string why=mod==null?(matches.Count==0?"当前未安装":"存在多个来源，请核对"):(mod.On?"计划启用，上次未加载":"上次已加载，计划停用");
+                if(mod!=null&&KeepUnlistedSkin(mod,session))why="上次未列出，可能由切换器按需加载，请在游戏里核对";
                 if(mod!=null&&mod.Previous!=null)why+="  ·  工坊更新 "+mod.Previous.Version+" → "+mod.Version;
                 Action action=null;if(mod!=null)action=()=>{if(mod.Previous!=null)Navigate("updates");else FocusMod(mod);};
                 LogCard(body,mod==null?id:mod.Name,why,Gold,action);
@@ -85,8 +87,9 @@ public partial class Manager {
             if(diff.Count>50)body.Children.Add(Wrap("仅显示前 50 项，完整差异请点「对比上次加载列表」。"));
             foreach(string hero in Heroes){
                 var sets=Outfits(hero).Where(g=>g.Any(x=>IsBody(x)&&session.Ids.Contains(x.Id))).ToList();
-                if(sets.Count>1)LogCard(body,hero+"  ·  上次加载了多套外观主体",
-                    string.Join("  /  ",sets.Select(OutfitName))+"。点此核对当前搭配。",Warn,()=>OutfitMenu(hero));
+                bool candidates=managed&&sets.SelectMany(x=>x).Where(IsBody).All(SkinIntegration.Eligible);
+                if(sets.Count>1)LogCard(body,hero+(candidates?"  ·  上次记录了多套候选":"  ·  上次加载了多套外观主体"),
+                    string.Join("  /  ",sets.Select(OutfitName))+(candidates?"。实际选择请在游戏内核对。":"。点此核对当前搭配。"),candidates?Muted:Warn,()=>OutfitMenu(hero));
             }
         }else LogCard(body,"暂不推断缺失模组","初始化记录与加载总数未能唯一对应。请等游戏进入主菜单后再读。",Muted);
         foreach(var request in session.WorkshopRequests.Take(8)){

@@ -17,6 +17,7 @@ internal sealed class PlanReview {
         var installed=catalog.All.ToLookup(m=>m.Id,Ids);
         enabled=new HashSet<Mod>(catalog.All.Where(selected));
         active=catalog.All.Where(enabled.Contains).ToLookup(m=>m.Id,Ids);
+        var controllerWarning=SkinIntegration.Warning(enabled);
         foreach(var m in catalog.All){
             var notes=new List<string>();
             issues.Add(m,notes);
@@ -24,6 +25,7 @@ internal sealed class PlanReview {
             if(m.Drift&&on==m.Baseline)notes.Add("清单状态与上次应用不一致，可能已被更新");
             if(m.Pair)notes.Add("同一目录有启用和停用两份清单，请核对版本");
             if(!on)continue;
+            if(controllerWarning!=""&&SkinIntegration.Selector(m))notes.Add(controllerWarning);
             if(Duplicate(m))notes.Add("多份同 ID 模组同时启用");
             if(m.NativeOff&&m.Account==null)notes.Add("游戏设置内已停用，请在游戏中核对");
             if(Catalog.Older(catalog.GameVersion,m.MinGame))notes.Add("需要游戏版本 ≥ "+m.MinGame);
@@ -43,7 +45,8 @@ internal sealed class PlanReview {
         var bodies=groups.Select(g=>g.FirstOrDefault(m=>enabled.Contains(m)&&body(m)))
             .Where(m=>m!=null).Distinct().ToList();
         if(bodies.Count<2)return;
-        if(enabled.Any(Manager.IsSkinTool)){
+        var tools=enabled.Where(SkinIntegration.Selector).ToList();
+        if(tools.Count==1&&!catalog.NativeDisabled&&issues[tools[0]].Count==0&&bodies.All(SkinIntegration.Eligible)){
             foreach(var m in bodies)hints[m]=hero+" 有 "+bodies.Count+" 套候选外观，请核对游戏内换肤工具的实际选择。";
         }else foreach(var m in bodies)issues[m].Add(hero+" 同时启用了多套外观，请核对");
     }
@@ -58,10 +61,12 @@ internal sealed class PlanReview {
         var lines=new List<string>(catalog.Errors);
         if(catalog.NativeDisabled)lines.Add("游戏设置中的模组总开关已关闭。");
         foreach(var m in catalog.All)foreach(var note in problems(m))lines.Add(m.Name+" · "+note);
-        lines.AddRange((advice??catalog.All.Select(m=>m.SkinHint)).Where(x=>!string.IsNullOrEmpty(x)));
+        // Hints for a known selector belong in the outfit UI, not in every launch confirmation.
+        if(advice!=null||!catalog.All.Any(m=>m.On&&SkinIntegration.Primary(m)))
+            lines.AddRange((advice??catalog.All.Select(m=>m.SkinHint)).Where(x=>!string.IsNullOrEmpty(x)));
         return string.Join("\n",lines.Distinct());
     }
-    internal string Report(){return Report(catalog,m=>issues[m],hints.Values);}
+    internal string Report(){return Report(catalog,m=>issues[m],enabled.Any(SkinIntegration.Primary)?Enumerable.Empty<string>():hints.Values);}
 
     // Compute a transitive proposal first. Never guess between two providers.
     internal static Dictionary<Mod,bool> Prerequisites(Catalog catalog){

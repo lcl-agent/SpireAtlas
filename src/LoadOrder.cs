@@ -183,6 +183,28 @@ internal sealed class OrderPlan {
         if(!doc.Enabled)Warnings.Add("游戏内模组总开关已关闭。");
         if(Rows.Count<2)Block="游戏至少记录两个模组后才能调整顺序。";
     }
+    // This is an optional order suggestion, separate from the dependency graph.
+    internal NativeOrder.Entry Switcher(){
+        var controllers=Rows.Where(x=>x.Active&&SkinIntegration.Selector(x.Match)).ToList();
+        if(controllers.Count!=1||!SkinIntegration.Primary(controllers[0].Match)||
+            Unlisted.Any(SkinIntegration.Selector))return null;
+        return controllers[0];
+    }
+    internal List<NativeOrder.Entry> EarlySkins(Func<Mod,bool> target){
+        var tool=Switcher();
+        if(tool==null)return new List<NativeOrder.Entry>();
+        return Rows.TakeWhile(x=>x!=tool).Where(x=>x.Active&&SkinIntegration.Eligible(x.Match)&&target(x.Match)).ToList();
+    }
+    internal void PrioritizeSwitcher(Func<Mod,bool> target){
+        var tool=Switcher();var early=EarlySkins(target);
+        if(tool==null||early.Count==0)return;
+        if(!Doc.Enabled||Block!=""||Conflicts().Count!=0||Warnings.Count>0)
+            throw new IOException("请先核对模组开关、前置与版本。");
+        var first=Rows.IndexOf(early[0]);
+        if(Parents[tool].Any(row=>Rows.IndexOf(row)>=first))
+            throw new IOException("提前切换器会越过它的前置，请先手动核对。");
+        Move(tool,first);
+    }
     internal List<string> Conflicts(){
         var result=new List<string>();
         var done=new HashSet<NativeOrder.Entry>();

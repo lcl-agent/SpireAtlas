@@ -104,8 +104,12 @@ public partial class Manager {
         summary+="\n\n按 ID 对比，差异可能来自主动换装或更新，不代表加载失败。";
         if(added.Length+removed.Length==0){Info("对比上次启动",summary);return;}
         if(All.GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase).Any(g=>g.Count()>1)||missing.Length>0){Info("对比上次启动",summary+"\n有重复或缺失的 ID，无法完整还原。");return;}
-        if(Confirm("对比上次启动",summary+"\n载入会替换当前开关计划，不改模组版本。","载入上次组合")){
-            EditPlan(All.ToDictionary(m=>m,m=>previous.Contains(m.Id)));
+        var keep=All.Where(m=>KeepUnlistedSkin(m,session)).ToList();
+        var plan=All.ToDictionary(m=>m,m=>previous.Contains(m.Id)||keep.Contains(m));
+        if(keep.Count>0)summary+="\n\nSkin Changer 上次已初始化。日志未列出不表示已停用，以下候选保持开启\n"+string.Join("\n",keep.Select(m=>m.Name));
+        if(plan.All(x=>x.Key.On==x.Value)){Info("对比上次启动",summary);return;}
+        if(Confirm("对比上次启动",summary+SkinPlanNote(plan)+"\n载入会替换当前开关计划，不改模组版本。","载入上次组合")){
+            EditPlan(plan);
             Navigate("dirty");
         }
     }

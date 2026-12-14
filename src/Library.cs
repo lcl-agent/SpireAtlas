@@ -130,7 +130,7 @@ public class Mod {
     internal string SkinHint="";
     internal ResourceProfile Profile;
     internal string PackStamp="";
-    internal bool HasCode;
+    internal bool HasCode,Gameplay;
     public bool On {get;internal set;}
     internal string RowKey {get{return (Pair?File:Key)+"\0"+Workshop+"\0"+Id;}}
     internal string PlanKey {get{return RowKey+"\0"+Account;}}
@@ -178,6 +178,7 @@ public class Mod {
         var m=new Mod{File=path,Id=o.Str("id"),Name=o.Str("name"),Version=o.Str("version"),Author=o.Str("author"),
             Description=o.Str("description"),Workshop=workshop,MinGame=o.Str("min_game_version"),Hash=Data.Hash(path)};
         if(snapshot!=m.Hash)throw new IOException("清单正在更新，请稍后刷新");
+        object gameplay;m.Gameplay=o.TryGetValue("affects_gameplay",out gameplay)&&true.Equals(gameplay);
         object code;m.HasCode=o.TryGetValue("has_dll",out code)&&true.Equals(code);
         try{m.PackStamp=ResourceScan.Stamp(ResourceScan.PackPath(m,o));}
         catch(Exception){m.PackStamp="unavailable";}

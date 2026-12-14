@@ -115,6 +115,7 @@ public partial class Manager {
         return Kinds.Contains(forced)?forced:detected[m].Kind;
     }
     bool IsBody(Mod m){
+        if(IsSkinTool(m))return false;
         bool value;
         return p.Body.TryGetValue(m.Id,out value)?value:detected[m].Kind=="角色外观";
     }
