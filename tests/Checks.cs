@@ -78,7 +78,7 @@ public partial class Manager {
         OutfitMenu("储君");
         if(options.Count>0)SelectLook("储君",options.OrderByDescending(g=>g.Count).First());
         Shot("local-editor",1320,840);
-        foreach(var m in All)m.On=m.Baseline;
+        RestorePlan(All);
         win.Close();
     }
     void TestSide(MouseButton button){
@@ -220,9 +220,9 @@ public partial class Manager {
         Reload();
         var extra=All.Single(x=>x.Id=="AmberText");
         var second=All.Single(x=>x.Id=="AmberRegent");
-        extra.On=true;Draw();
+        SetMods(new[]{extra},true);
         Checks.Test(!Report().Contains("多套外观"),"loose component is not a second outfit");
-        second.On=true;Draw();
+        SetMods(new[]{second},true);
         Checks.Test(second.Issues.Any(x=>x.Contains("多套外观"))&&!extra.Issues.Any(x=>x.Contains("多套外观")),"only warn on competing bodies");
         Reload();Navigate("all");Navigate("updates");Navigate("studio");Browse(false);
         Checks.Test(All.Count(x=>Match(x,"dirty"))==2,"pending view includes workshop actions");
@@ -238,7 +238,16 @@ public partial class Manager {
         query.Text="Shell";
         Checks.Test(Preview().Contains("仅归档旧清单")&&Preview().Contains("当前列表之外的 1 项")&&Preview().Contains("Glow"),"preview names hidden changes and archive-only actions");
         query.Clear();
+        SetMods(new[]{All.Single(x=>x.Id=="AmberText")},true);
+        SetMods(new[]{All.Single(x=>x.Id=="AmberRegent")},true);
         AnswerDialog(true);Checks.Test(Apply()&&!File.Exists(a)&&File.Exists(a+".off")&&File.Exists(b)&&!File.Exists(b+".off")&&UpdateCount==0,"mixed apply respects user override");
+        Checks.Test(Dirty.Count==2,"workshop commit preserves two edits");
+        StepPlan(-1);
+        Checks.Test(Dirty.Count==1&&Dirty[0].Id=="AmberText","undo only the last unrelated edit after workshop commit");
+        StepPlan(-1);
+        Checks.Test(!Dirty.Any()&&UpdateCount==0,"undo does not resurrect applied workshop choices");
+        StepPlan(1);Checks.Test(Dirty.Single().Id=="AmberText","redo first independent edit");
+        StepPlan(-1);
         AnswerDialog(true);Revert();
         Checks.Test(UpdateCount==2&&File.Exists(a)&&File.Exists(b+".off"),"undo whole update batch");
         Checks.Test(Btn("Revert").Content.ToString()=="重做上次","file undo becomes redo");
@@ -307,7 +316,7 @@ public partial class Manager {
         p.Applied[a]=true;Reload();Checks.Test(Protectable().Count==0,"previous enable respected");
         p.Applied[a]=false;Reload();
         var glow=All.Single(x=>x.Key==b);
-        glow.On=false;Checks.Test(Protectable().Count==0,"manual edits pause protection");glow.On=true;
+        SetMods(new[]{glow},false);Checks.Test(Protectable().Count==0,"manual edits pause protection");StepPlan(-1);
         glow.Needs.Add(new Need{Id="Star",Min=""});
         Checks.Test(Protectable().Count==0,"do not break enabled dependents");
         Reload();
@@ -498,7 +507,7 @@ public partial class Manager {
         Draw();File.Delete(file);Checks.Test(Cover(chosen)==null,"missing cover fallback and no file lock");
         covers.Clear();
         Navigate("studio");Shot("plan",1320,840);
-        foreach(var m in All)m.On=m.Baseline;
+        RestorePlan(All);
         Navigate("all");Shot("main",1320,840);
         Shot("small",982,622);
         var sc=ChildScroll(rows);sc.ScrollToVerticalOffset(80);win.UpdateLayout();
@@ -510,7 +519,7 @@ public partial class Manager {
             Checks.Test(shown.Contains(item),"search");
             SetMods(new[]{item},!item.On);
             Navigate("dirty");Checks.Test(Dirty.Count==1&&shown.Count==1,"staging only");
-            item.On=item.Original;Navigate("all");
+            RestorePlan(new[]{item});Navigate("all");
             rows.SelectAll();Checks.Test(Selected.Count==All.Count,"multi-select");
         }
         TestMenus();TestBrowsing();CheckWorkshop();win.Close();
@@ -524,6 +533,7 @@ public static class Checks {
         try {
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             NativeSwitches(Directory.CreateDirectory(Path.Combine(dir,"switches")).FullName);
+            CheckSwitchPlan();
             TestOrder(Directory.CreateDirectory(Path.Combine(dir,"order")).FullName);
             LibraryFixture(Directory.CreateDirectory(Path.Combine(dir,"library")).FullName);
             string fixture=Path.Combine(dir,"fixture");
@@ -659,6 +669,53 @@ public static class Checks {
         p.cats["RegentFX"]="特效动画";p.cats["IroncladGlass"]="角色外观/铁甲战士";
         p.stars["Common"]=true;p.Save(dir);
     }
+    // Exercise the same engine without constructing a window or running a draw.
+    static void CheckSwitchPlan(){
+        Func<string,Mod> row=id=>new Mod{Id=id,Name=id,File=id+".json",Workshop="1",Account="one",Original=false,On=false};
+        var a=row("A");var b=row("B");var c=row("C");
+        var original=new Catalog{All=new List<Mod>{a,b,c}};
+        var plan=new SwitchPlan();plan.Reset(original);
+        plan.Edit(new Dictionary<Mod,bool>{{a,true}});
+        plan.Edit(new Dictionary<Mod,bool>{{b,true},{c,true}});
+        Test(plan.Step(-1)&&a.On&&!b.On&&!c.On,"one edit equals one step without rendering");
+        Test(!plan.Edit(new Dictionary<Mod,bool>{{a,true}})&&plan.CanRedo,"no-op retains redo");
+        var fresh=new Catalog{All=new List<Mod>{row("C"),row("New"),row("B"),row("A")}};
+        plan.Rebase(fresh);
+        Test(fresh.All.Single(m=>m.On).Id=="A"&&plan.Step(1)&&fresh.All.Count(m=>m.On)==3&&!fresh.All[1].On,"reordered scan keeps redo and excludes new file");
+        bool refused=false;
+        try{plan.Edit(new Dictionary<Mod,bool>{{fresh.All[1],true},{a,false}});}catch(InvalidOperationException){refused=true;}
+        Test(refused&&!fresh.All[1].On,"reject stale batch atomically");
+        var another=row("A");another.Account="two";
+        var other=new Catalog{All=new List<Mod>{another,row("B"),row("C")}};
+        Test(plan.Unmatched(other).Single().Id=="A","another account cannot inherit intent");
+        plan.Rebase(other);
+        Test(!another.On&&plan.Step(-1)&&other.All.All(m=>!m.On)&&!plan.CanUndo,"remove orphaned history only");
+        plan.Edit(new Dictionary<Mod,bool>{{another,true}});
+        Test(!plan.CanRedo,"new edit after undo starts another branch");
+        for(int i=0;i<65;i++)plan.Edit(new Dictionary<Mod,bool>{{another,!another.On}});
+        int steps=0;while(plan.Step(-1))steps++;
+        Test(steps==50,"bounded undo history");
+
+        var download=row("Download");
+        download.Original=true;download.Previous=row("Download");download.KeepEnabled=true;download.On=true;
+        var lib=row("Lib");lib.On=true;
+        download.Needs.Add(new Need{Id="Lib",Min=""});
+        var scope=new Catalog{All=new List<Mod>{download,lib}};
+        var batch=new ApplyPlan(scope,true);
+        var review=new PlanReview(scope,batch.Enabled);
+        Test(batch.Pending.Single()==download&&batch.Held.Single()==lib&&review.Report().Contains("前置已停用"),"scoped check uses actual held switches");
+        Test(lib.On&&!lib.Issues.Any()&&!download.Issues.Any()&&new PlanReview(scope,m=>m.On).Report()=="","preview leaves live draft and warnings alone");
+        download.On=false;
+        Test(batch.Enabled(download)&&!batch.Enabled(lib)&&new ApplyPlan(scope,false).Held.Count==0,"scoped snapshot independent of later edits");
+
+        var before=new Catalog{All=new List<Mod>{row("A")},GameVersion="1"};
+        var after=new Catalog{All=new List<Mod>{row("A")},GameVersion="1"};
+        Test(new CatalogDelta(before,after).Unchanged,"identical scans have no delta");
+        after.NativeDisabled=true;
+        Test(!new CatalogDelta(before,after).Unchanged,"global game switch invalidates preview");
+        after.NativeDisabled=false;after.GameVersion="2";
+        Test(!new CatalogDelta(before,after).Unchanged,"game upgrade invalidates preview");
+    }
     static void NativeSwitches(string dir){
         var p=new Prefs{Game=dir,Workshop=Directory.CreateDirectory(Path.Combine(dir,"workshop")).FullName};
         File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
@@ -785,7 +842,10 @@ public static class Checks {
         var cat=Catalog.Load(p,false);
         Test(cat.All.Count==2&&cat.All.Single(x=>x.Id=="A").Issues.Count==1,"scan and missing dependency");
         Test(Catalog.Older("v1.2.3","1.2.4")&&!Catalog.Older("1.2.4","1.2.3"),"minimum versions");
-        Test(cat.Fix()==1&&cat.Fix()==0,"recursive dependency / cycle");
+        var planner=new SwitchPlan();planner.Reset(cat);
+        var fixes=PlanReview.Prerequisites(cat);
+        Test(fixes.Count==1&&!cat.All.Single(m=>m.Id=="B").On,"dependency proposal is read only");
+        Test(planner.Edit(fixes)&&PlanReview.Prerequisites(cat).Count==0,"recursive dependency / cycle");
         var profile=Path.Combine(dir,"account");Directory.CreateDirectory(profile);
         var settings=Path.Combine(profile,"settings.save");
         File.WriteAllText(settings,"{\"mod_settings\":{\"mods_enabled\":false,\"mod_list\":[{\"id\":\"A\",\"source\":\"mods_directory\",\"is_enabled\":false}]}}");

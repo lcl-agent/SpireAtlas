@@ -11,26 +11,22 @@ public class SavedLook {
     public Dictionary<string,bool> Switches=new Dictionary<string,bool>();
 }
 public partial class Manager {
-    // The catalog order is fixed between scans. One draw after an operation = one undo step.
-    readonly List<bool[]> history=new List<bool[]>();
-    int cursor=-1;
+    readonly SwitchPlan switches=new SwitchPlan();
     bool Editing {get{return section.StartsWith("edit:");}}
-    void ResetHistory(){history.Clear();cursor=-1;}
-    void TrackPlan() {
-        var next=All.Select(x=>x.On).ToArray();
-        if(cursor<0||!history[cursor].SequenceEqual(next)){
-            history.RemoveRange(cursor+1,history.Count-cursor-1);
-            history.Add(next);
-            if(history.Count>51)history.RemoveAt(0);
-            cursor=history.Count-1;
-        }
-        Btn("UndoPlan").IsEnabled=cursor>0;Btn("RedoPlan").IsEnabled=cursor+1<history.Count;
+    void UpdatePlan(){
+        InspectPlan(m=>m.On).Publish();
+        Btn("UndoPlan").IsEnabled=switches.CanUndo;
+        Btn("RedoPlan").IsEnabled=switches.CanRedo;
+    }
+    bool EditPlan(IEnumerable<KeyValuePair<Mod,bool>> changes){
+        if(!switches.Edit(changes))return false;
+        UpdatePlan();return true;
+    }
+    void RestorePlan(IEnumerable<Mod> mods){
+        if(EditPlan(mods.Where(m=>m.Dirty).ToDictionary(m=>m,m=>m.Baseline)))Draw();
     }
     void StepPlan(int delta){
-        if(cursor+delta<0||cursor+delta>=history.Count)return;
-        cursor+=delta;var state=history[cursor];
-        for(int i=0;i<All.Count;i++)All[i].On=state[i];
-        Draw();
+        if(switches.Step(delta)){UpdatePlan();Draw();}
     }
     List<SavedLook> looks=new List<SavedLook>();
     string LooksFile{get{return Path.Combine(home,"outfits.json");}}
@@ -98,11 +94,11 @@ public partial class Manager {
         if(skipped.Any())summary+="\n\n已跳过缺失、重复或不再关联的项目\n"+string.Join("\n",skipped);
         if(changes.Count==0){Info(look.Name,summary);return;}
         if(!Confirm(look.Hero+"  /  "+look.Name,summary+"\n\n新安装和未记录的项目保持原样。","载入搭配"))return;
-        foreach(var kv in plan)kv.Key.On=kv.Value;
+        EditPlan(plan);
         if(section=="presets")OutfitMenu(look.Hero);else Draw();
     }
     void SelectLook(string hero,List<Mod> selected){
-        foreach(var kv in OutfitPlan(Outfits(hero),selected))kv.Key.On=kv.Value;
+        EditPlan(OutfitPlan(Outfits(hero),selected));
         Draw();
     }
     Button Component(Mod m,bool inSet=false) {
@@ -217,7 +213,7 @@ public partial class Manager {
                 });
                 row.Padding=new Thickness(2,1,2,1);row.HorizontalContentAlignment=HorizontalAlignment.Left;row.ToolTip=m.Dirty?"还原此项开关":"在模组库查看工坊更新";box.Children.Add(row);
             }
-            if(delta.Any(m=>m.Dirty))ActionButton(box,"还原此角色",()=>{foreach(var m in related)m.On=m.Baseline;Draw();});
+            if(delta.Any(m=>m.Dirty))ActionButton(box,"还原此角色",()=>RestorePlan(related));
         } else box.Children.Add(Wrap("这个角色的计划与磁盘一致。"));
         if(ToApply.Count>delta.Count)ActionButton(box,"另有 "+(ToApply.Count-delta.Count)+" 项改动 · 查看全部",()=>Navigate("dirty"));
         Divider(box);

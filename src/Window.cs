@@ -62,13 +62,14 @@ public partial class Manager {
     }
     void Wire(string id,Action action){Btn(id).Click+=(s,e)=>action();}
     void Save() {p.Save(home);}
-    void Edited(){Save();foreach(var m in All)m.Decorate(p);Reclassify();Draw();}
+    void Edited(){Save();foreach(var m in All)m.Decorate(p);Reclassify();UpdatePlan();Draw();}
     void AdoptCatalog(Catalog value) {
-        cat=value;Reclassify();session=Session.Read(LogFile);tx=new Transactions(home,p);canRedoFiles=IsUndo(tx,tx.Last);
+        cat=value;Reclassify();UpdatePlan();session=Session.Read(LogFile);tx=new Transactions(home,p);canRedoFiles=IsUndo(tx,tx.Last);
         Txt("GameVer").Text=cat.GameVersion;
     }
     void Reload() {
-        AdoptCatalog(Catalog.Load(p,useGameData));ResetHistory();Draw();
+        var fresh=Catalog.Load(p,useGameData);
+        switches.Reset(fresh);AdoptCatalog(fresh);Draw();
     }
     bool CanReload(){return Dirty.Count==0||Confirm("放弃未应用的改动？","有 "+Dirty.Count+" 项开关还未写入磁盘。","放弃改动");}
     static void ScrollTop(ListBox list) { if(list.Items.Count>0)list.ScrollIntoView(list.Items[0]); }
@@ -182,17 +183,18 @@ public partial class Manager {
         row.MouseLeave+=(s,e)=>hit=false;
         return row;
     }
-    void CheckPlan(){
-        cat.Check();
-        foreach(var m in All.Where(x=>mixedBundles.Contains(x.Bundle)&&IsBody(x)))
-            m.Issues.Add("套装有多个主体，已拆开显示，组件暂时独立。请核对搭配规则");
-        foreach(var hero in Heroes){
-            var active=Outfits(hero).Where(HasActiveBody).ToList();
-            if(active.Count>1)foreach(var g in active)g.First(m=>m.On&&IsBody(m)).Issues.Add(hero+" 同时启用了多套外观，请核对");
-        }
+    PlanReview InspectPlan(Func<Mod,bool> enabled){
+        var result=new PlanReview(cat,enabled);
+        result.CheckOutfits(All.Where(x=>mixedBundles.Contains(x.Bundle)),IsBody);
+        foreach(var hero in Heroes)result.CheckHero(hero,Outfits(hero),IsBody);
+        return result;
     }
     void Draw(string message="") {
-        notice=message;drawing=true;TrackPlan();CheckPlan();
+        notice=message;drawing=true;
+        try{DrawContent();}finally{drawing=false;}
+        Details();
+    }
+    void DrawContent(){
         int anchor=rows.SelectedIndex;
         var selected=new HashSet<string>(Selected.Select(RowKey),StringComparer.OrdinalIgnoreCase);
         var scroll=ChildScroll(rows);double position=scroll==null?0:scroll.VerticalOffset;
@@ -224,7 +226,7 @@ public partial class Manager {
         Txt("StatusText").Text=pending?"⚠   上次操作中断，点击恢复":notice!=""?notice:scoped&&total>u?"仅整理工坊更新，另有 "+(total-u)+" 项保留在待应用":u>0&&scoped?"请核对开关，再点右侧按钮确认":u>0?"工坊更新  ·  "+u+" 项待整理，点击查看"+(problems>0?"    /    "+problems+" 项提醒":""):problems>0?"⚠   "+problems+" 项提醒，点击查看":n>0?"●   "+n+" 项更改尚未应用":"✓   已同步  ·  "+All.Count(m=>m.On)+" / "+All.Count+" 个模组已启用";
         Txt("StatusText").Foreground=Ink(pending||problems>0?Warn:total>0?Gold:Green);
         Btn("Status").ToolTip=u>0&&!pending&&section!="updates"&&notice==""?"查看工坊更新":"查看诊断和待应用更改";
-        EditStateChanged(n>0);RenderNotice();drawing=false;Details();
+        EditStateChanged(n>0);RenderNotice();
     }
     static ScrollViewer ChildScroll(DependencyObject root){
         if(root is ScrollViewer)return (ScrollViewer)root;

@@ -129,7 +129,7 @@ public partial class Manager {
         }
         if(!single&&group==null&&list.Any(m=>m.Dirty)){
             var dirty=list.Where(m=>m.Dirty).ToList();
-            Command(menu,"还原所选开关","\uE7A7",()=>{foreach(var m in dirty)m.On=m.Baseline;Draw();},dirty.Count+" 项");
+            Command(menu,"还原所选开关","\uE7A7",()=>RestorePlan(dirty),dirty.Count+" 项");
         }
     }
     void GroupChoices(ItemsControl parent,List<Mod> list,bool bundle){

@@ -9,6 +9,6 @@ namespace Spire {
 internal static class Product {
     public const string Name="尖塔万象";
     public const string Title=Name+" · 杀戮尖塔 2 模组管理器";
-    public const string Version="6.8.1";
+    public const string Version="6.9.0";
 }
 }

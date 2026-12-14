@@ -126,7 +126,10 @@ public class Prefs {
 public class Need { public string Id,Min; }
 public class Mod {
     public string File,Id,Name,Version,Author,Description,Workshop,MinGame,Hash;
-    public bool Original,On,NativeOff,Pair,Drift;
+    public bool Original,NativeOff,Pair,Drift;
+    public bool On {get;internal set;}
+    internal string RowKey {get{return (Pair?File:Key)+"\0"+Workshop+"\0"+Id;}}
+    internal string PlanKey {get{return RowKey+"\0"+Account;}}
     public string Account;
     public bool? NativeState;
     public bool FileOff {get{return File!=null&&File.EndsWith(".off",StringComparison.OrdinalIgnoreCase);}}
@@ -180,33 +183,7 @@ public class Catalog {
         if(String.IsNullOrEmpty(minimum))return false;
         return ModVersion.Compare(current,minimum)<0;
     }
-    public void Check() {
-        foreach(var m in All) {
-            m.Issues.Clear();
-            if(m.Drift && !m.Dirty)m.Issues.Add("清单状态与上次应用不一致，可能已被更新");
-            if(m.Pair)m.Issues.Add("同一目录有启用和停用两份清单，请核对版本");
-            if(!m.On)continue;
-            if(Enabled(m.Id).Count()>1)m.Issues.Add("多份同 ID 模组同时启用");
-            if(m.NativeOff&&m.Account==null)m.Issues.Add("游戏设置内已停用，请在游戏中核对");
-            if(Older(GameVersion,m.MinGame))m.Issues.Add("需要游戏版本 ≥ "+m.MinGame);
-            foreach(var n in m.Needs) {
-                var parent=Enabled(n.Id).FirstOrDefault();
-                if(parent==null)m.Issues.Add((All.Any(x=>Data.Same(n.Id,x.Id))?"前置已停用 · ":"缺少前置 · ")+n.Id);
-                else if(Older(parent.Version,n.Min))m.Issues.Add("需要 "+n.Id+" ≥ "+n.Min);
-            }
-        }
-    }
-    public int Fix() {
-        int count=0;
-        var q=new Queue<Mod>(All.Where(m=>m.On));
-        while(q.Count>0) foreach(var n in q.Dequeue().Needs) {
-            var choices=All.Where(x=>Data.Same(x.Id,n.Id)).ToList();
-            if(choices.Count==1 && !choices[0].On && !choices[0].Pair && !Older(choices[0].Version,n.Min)) {
-                choices[0].On=true; count++; q.Enqueue(choices[0]);
-            }
-        }
-        Check();return count;
-    }
+    public void Check(){new PlanReview(this,m=>m.On).Publish();}
     public void Scan(string root,string dir,bool workshop) {
         try {
             if(Data.Link(dir)){Errors.Add("已跳过链接 "+dir);return;}

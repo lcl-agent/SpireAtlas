@@ -97,7 +97,7 @@ public partial class Manager {
         if(added.Length+removed.Length==0){Info("对比上次启动",summary);return;}
         if(All.GroupBy(x=>x.Id,StringComparer.OrdinalIgnoreCase).Any(g=>g.Count()>1)||missing.Length>0){Info("对比上次启动",summary+"\n有重复或缺失的 ID，无法完整还原。");return;}
         if(Confirm("对比上次启动",summary+"\n载入会替换当前开关计划，不改模组版本。","载入上次组合")){
-            foreach(var m in All)m.On=previous.Contains(m.Id);
+            EditPlan(All.ToDictionary(m=>m,m=>previous.Contains(m.Id)));
             Navigate("dirty");
         }
     }

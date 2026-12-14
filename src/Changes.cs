@@ -13,13 +13,14 @@ public class Change {
     public bool SwitchOnly {get{return NativeId!=null&&Data.Same(From,To);}}
     public bool EnabledAfter {get{return !To.EndsWith(".off",StringComparison.OrdinalIgnoreCase)&&After!=false;}}
     public Change Reverse(){return new Change{From=To,To=From,Hash=Hash,Name=Name,CompanionHash=CompanionHash,NativeId=NativeId,Account=Account,Before=After,After=Before,Reversed=!Reversed};}
-    public static IEnumerable<Change> Plan(Mod m) {
+    public static IEnumerable<Change> Plan(Mod m){return ForState(m,m.On);}
+    internal static IEnumerable<Change> ForState(Mod m,bool enabled) {
         if(m.Previous!=null){
             var archive=Archive(m.Previous);
-            if(m.On||m.Native)archive.CompanionHash=m.Hash;
+            if(enabled||m.Native)archive.CompanionHash=m.Hash;
             yield return archive;
         }
-        if(m.Original!=m.On)yield return Toggle(m);
+        if(m.Original!=enabled)yield return Toggle(m);
     }
     public static Change Toggle(Mod m) {
         if(m.Pair)throw new IOException("请先归档并存的旧清单 · "+m.Name);

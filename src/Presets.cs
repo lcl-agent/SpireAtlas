@@ -44,7 +44,7 @@ public partial class Manager {
         if(changes.Count==0){Info(name,summary);return;}
         summary+="\n\n"+string.Join("\n",changes.Select(x=>(x.Value?"＋  ":"－  ")+x.Key.Name));
         if(!Confirm("载入  ·  "+name,summary,"载入计划"))return;
-        foreach(var kv in changes)kv.Key.On=kv.Value;
+        EditPlan(changes);
         Navigate(ToApply.Count>0?"dirty":"all");
         Draw("已载入 · "+name+"    "+ToApply.Count+" 项待应用");
     }

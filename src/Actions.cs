@@ -44,9 +44,7 @@ public partial class Manager {
     void SetMods(IEnumerable<Mod> mods,bool on){
         var targets=mods.ToList();
         if(targets.Any(m=>m.Pair)){ShowNotice("选中项中有未解决的双清单，未改变开关。","查看冲突",()=>Navigate("issue"));return;}
-        targets.RemoveAll(m=>m.On==on);
-        foreach(var m in targets)m.On=on;
-        if(targets.Count>0)Draw();
+        if(EditPlan(targets.Distinct().ToDictionary(m=>m,m=>on)))Draw();
     }
     IEnumerable<string> Categories(){
         foreach(var pair in p.categories){yield return pair.Key;foreach(var sub in pair.Value)yield return pair.Key+"/"+sub;}
@@ -91,12 +89,7 @@ public partial class Manager {
         foreach(var id in map.Keys.ToList())if(bundle?map[id]==name:InCategory(map[id],name))map[id]=next==""?"":next+map[id].Substring(name.Length);
         section="all";Edited();if(next!="")Navigate(key.Substring(0,2)+next);
     }
-    string Report(){
-        var lines=new List<string>(cat.Errors);
-        if(cat.NativeDisabled)lines.Add("游戏设置中的模组总开关已关闭。");
-        foreach(var m in All)foreach(string problem in m.Issues)lines.Add(m.Name+" · "+problem);
-        return string.Join("\n",lines.Distinct());
-    }
+    string Report(){return PlanReview.Report(cat,m=>m.Issues);}
     static string UpdateNote(Mod m){
         string source=m.Previous.Hash==m.Hash?"两份清单内容相同":m.Previous.Version+" → "+m.Version;
         return "工坊更新 · "+source+"。\n"+(m.Original?"当前已启用":"游戏内已停用")+"，整理后"+(m.On?"启用":"停用")+"。可用列表开关调整。";
@@ -115,7 +108,7 @@ public partial class Manager {
     }
     void Review(){
         if(File.Exists(tx.Pending)){
-            if(Confirm("发现未完成的操作","将核对文件内容并恢复到操作前的文件名。","尝试恢复")){tx.Recover();Reload();}return;
+            if(Confirm("发现未完成的操作","将核对清单和游戏开关，恢复到操作前的状态。","尝试恢复")){tx.Recover();Reload();}return;
         }
         string report=Report();var opts=new List<string>();
         if(UpdateCount>0)opts.Add("查看工坊更新");
@@ -126,8 +119,8 @@ public partial class Manager {
         if(All.Any(m=>m.Issues.Count>0))opts.Add("查看问题模组");
         if(cat.Errors.Count>0)opts.Add("设置与工具");
         var a=Pick("检查结果",opts,(report==""?"未发现清单冲突或缺失的必要前置。":report)+"\n\n待应用   "+ToApply.Count+"\n"+Preview());
-        if(a=="补齐可用前置"){int n=cat.Fix();Draw("已标记启用 "+n+" 个前置");}
-        if(a=="恢复上次应用的开关"){foreach(var m in All.Where(x=>x.Drift))m.On=p.Applied[m.Key];Navigate("dirty");}
+        if(a=="补齐可用前置"){var added=PlanReview.Prerequisites(cat);EditPlan(added);Draw("已标记启用 "+added.Count+" 个前置");}
+        if(a=="恢复上次应用的开关"){EditPlan(All.Where(m=>m.Drift&&!m.Pair).ToDictionary(m=>m,m=>p.Applied[m.Key]));Navigate("dirty");}
         if(a=="接受当前磁盘状态"&&Confirm("接受当前磁盘状态？","将停止提示这些开关与上次应用不一致。")){foreach(var m in All.Where(x=>x.Drift))p.Applied.Remove(m.Key);Edited();}
         if(a=="查看工坊更新")Navigate("updates");
         if(a=="查看待应用项")Navigate("dirty");
@@ -137,26 +130,18 @@ public partial class Manager {
     bool Apply(bool launch=false){
         bool scoped=section=="updates"&&!launch;
         if(!Rescan(true))return false;
-        var pending=ToApply.Where(x=>!scoped||x.Previous!=null).ToList();
-        var held=ToApply.Except(pending).ToList();
+        var batch=new ApplyPlan(cat,scoped);
+        var pending=batch.Pending;
+        var held=batch.Held;
         if(pending.Count==0)return true;
         Data.RequireClosed();
-        // Evaluate dependencies and outfit conflicts against what will actually be written.
-        string report;bool duplicated;
-        try{
-            foreach(var m in held)m.On=m.Original;
-            if(held.Count>0)CheckPlan();
-            report=Report();
-            duplicated=pending.Any(m=>m.On&&cat.Enabled(m.Id).Count()>1);
-        }finally{
-            foreach(var m in held)m.On=!m.Original;
-            if(held.Count>0)CheckPlan();
-        }
-        if(duplicated){
+        var review=InspectPlan(batch.Enabled);
+        string report=review.Report();
+        if(pending.Any(review.Duplicate)){
             Info("请先选择一份清单","有相同 ID 的模组准备同时启用。请选择要使用的来源，再应用更改。");return false;
         }
         if(Dirty.Any(m=>m.Pair)){ShowNotice("发现无法合并的清单。请先还原冲突项的开关，再核对版本。","查看冲突",()=>Navigate("issue"));return false;}
-        var changes=pending.SelectMany(Change.Plan).ToList();
+        var changes=batch.Changes();
         int updates=UpdateCount;
         string title=updates>0&&updates==pending.Count?"整理 "+updates+" 项工坊更新":"应用 "+pending.Count+" 项更改";
         string hint=updates==0?"":"检测到 "+updates+" 组重复清单。保留工坊写入的清单，将旧 .off 归档为备份。默认沿用上次开关，没有记录时按旧 .off 建议停用。取消后可在列表调整。\n\n";
@@ -165,17 +150,20 @@ public partial class Manager {
         if(!Confirm(title,hint+Preview(pending)+(report==""?"":"\n\n请先核对以下提醒\n"+report)+"\n\n"+method+"可用「撤回上次」恢复。","确认应用"))return false;
         if(!Rescan(true))return false;
         tx.Commit(changes);
-        foreach(var m in pending)p.Applied[m.Key]=m.On;
-        Reload();Save();
-        if(held.Count>0){
-            int restored=0;
-            foreach(var plan in held){
-                var match=All.Where(x=>!x.Pair&&Data.Same(RowKey(x),RowKey(plan))).ToList();
-                if(match.Count==1){match[0].On=plan.On;restored++;}
-            }
+        foreach(var m in pending)p.Applied[m.Key]=batch.Enabled(m);
+        Save();
+        if(scoped){
+            var fresh=Catalog.Load(p,useGameData);
+            var missing=new HashSet<string>(switches.Unmatched(fresh).Select(m=>m.PlanKey),StringComparer.OrdinalIgnoreCase);
+            int restored=held.Count(m=>!missing.Contains(m.PlanKey));
+            switches.Rebase(fresh,pending);AdoptCatalog(fresh);
+            if(held.Count==0){Draw("已整理 "+updates+" 项工坊更新  ·  可撤回");return true;}
             Navigate("dirty");
             ShowNotice("已整理 "+updates+" 项工坊更新。"+(restored==held.Count?"其余 "+held.Count+" 项未写入，启动前请核对。":"有 "+(held.Count-restored)+" 项原计划无法匹配，请重新核对。"),"查看待应用",()=>Navigate("dirty"));
-        }else if(updates>0)Draw("已整理 "+updates+" 项工坊更新  ·  可撤回");
+        }else{
+            Reload();
+            if(updates>0)Draw("已整理 "+updates+" 项工坊更新  ·  可撤回");
+        }
         return true;
     }
     static string RevertLine(Change c){
@@ -185,7 +173,7 @@ public partial class Manager {
         return (c.To.EndsWith(".off",StringComparison.OrdinalIgnoreCase)?"－  停用    ":"＋  启用    ")+c.Name;
     }
     void Revert(){
-        if(Dirty.Count>0){if(CanReload()){foreach(var m in All)m.On=m.Baseline;Draw();}return;}
+        if(Dirty.Count>0){if(CanReload())RestorePlan(All);return;}
         var list=tx.Read(tx.Last).AsEnumerable().Reverse().Select(c=>c.Reverse()).ToList();
         bool pause=p.WorkshopGuard!=0&&list.Any(c=>c.From.IndexOf(".off.bak-",StringComparison.OrdinalIgnoreCase)>=0);
         string action=canRedoFiles?"重做":"撤回";
