@@ -2,6 +2,19 @@
 
 《杀戮尖塔 2》非官方 Windows 模组管理器。把 Steam 创意工坊和本地模组放在同一个库里，按用途筛选，用预设切换整套配置。应用前可以核对开关和前置依赖，应用后可以撤回最近一批改名。
 
+## 下载与安装
+
+**[下载 Windows 安装版](https://github.com/lcl-agent/SpireWardrobe/releases/download/v6.8.0/SpireAtlas-6.8.0-Setup.exe)**　·　[免安装 ZIP](https://github.com/lcl-agent/SpireWardrobe/releases/download/v6.8.0/SpireAtlas-6.8.0-Portable.zip)　·　[查看最新版本](https://github.com/lcl-agent/SpireWardrobe/releases/latest)
+
+适用于 64 位 Windows 10 / 11，需 .NET Framework 4.8 或更高的 4.x 版本。当前安装包和程序未做代码签名。请从本仓库的 Releases 页面下载，可用同页的 [SHA256SUMS.txt](https://github.com/lcl-agent/SpireWardrobe/releases/download/v6.8.0/SHA256SUMS.txt) 核对文件。
+
+- **安装版**　退出旧版管理器，双击下载的 `SpireAtlas-6.8.0-Setup.exe` 安装包，按中文向导操作。默认安装到当前用户的应用目录，可从开始菜单打开「尖塔万象」，也可选择创建桌面快捷方式。
+- **免安装版**　解压 `SpireAtlas-6.8.0-Portable.zip` 后双击 `SpireManager.exe`。无需批处理脚本或编译工具。
+- **升级与卸载**　两种版本共用当前用户的配置。升级前请先处理待应用项并关闭管理器。在 Windows「已安装的应用」中卸载会保留配置、预设和模组文件。若想先恢复模组开关，请在卸载前操作。
+- **源代码**　GitHub 自动提供的 Source code 压缩包面向开发者，编译方法见[工程](#工程)。
+
+## 常用功能
+
 | 想做什么 | 从哪里开始 |
 | --- | --- |
 | 添加玩法、工具或修复补丁 | 在「模组库」按用途查找已安装的模组，或点「安装 ZIP」导入新模组 |
@@ -10,10 +23,6 @@
 | 调整加载顺序 | 在「加载顺序」拖动条目，修正前置，保存后重启游戏 |
 | 排查加载问题 | 先看「需要处理」，再从「运行日志」核对实际加载的模组 |
 | 更换某个角色的外观 | 从「角色搭配」切换套装或单独调整组件 |
-
-## 使用 6.8.0
-
-如已有程序，双击 **SpireManager.exe**。从 GitHub 下载源码时，请先解压整个项目，在项目目录用 Windows PowerShell 运行 `.\build.ps1`，再双击生成的程序。使用 64 位 Windows、.NET Framework 4.8 和 WPF，无需额外安装 .NET SDK。请勿同时用新旧管理器修改清单。
 
 ## 第一次打开
 
@@ -135,7 +144,11 @@ Steam 可能在已停用的 `.json.off` 旁重新下载一份 `.json`。管理�
 
 维护时可按主题查阅[设计取舍](REVIEW.md)，了解功能背后的玩家需求、改动范围和对应测试。
 
-在项目目录运行 PowerShell 脚本 .\build.ps1 编译，.\build.ps1 -Test 执行测试。需要 Windows 64 位的系统 C# 编译器和 WPF。默认测试使用临时配置和模拟模组。可选的 SPIRE_READONLY_TEST=1 会额外读取本机配置副本、清单和日志，预览开关但不会写入游戏目录。测试截图在 tests 下，可能含本机模组名称，请勿直接公开。
+解压完整源码，在项目根目录用 Windows PowerShell 执行 `.\build.ps1` 生成 `SpireManager.exe`，用 `.\build.ps1 -Test` 运行测试。需要 Windows 64 位的系统 C# 编译器和 WPF。默认测试使用临时配置和模拟模组。可选的 SPIRE_READONLY_TEST=1 会额外读取本机配置副本、清单和日志，预览开关但不会写入游戏目录。测试截图在 tests 下，可能含本机模组名称，请勿直接公开。
+
+打包需 PowerShell 7、Git 和 Inno Setup 6.7.3（`ISCC.exe` 在 PATH 中）。编译后执行 `pwsh -File .\packaging\Package.ps1`，在 `out/release` 获得安装包、免安装包与校验值。首次打包要联网获取对应版本的中文语言文件。
+
+普通代码推送只构建和测试。在 main 最后一次提交中新增与程序版本匹配的 `packaging/releases/v版本号.md` 才会触发正式发布。发布前更新本页的版本链接。也可以从 Windows build 工作流手动选择发布尚未使用的版本。发布任务不会覆盖现有标签。
 
 - src/OrderEditor.cs 和 LoadOrder.cs 负责加载顺序编辑、前置排序、游戏设置备份与恢复
 - src/Library.cs 负责配置、清单扫描和依赖关系
