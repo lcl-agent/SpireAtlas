@@ -34,8 +34,15 @@ function Assert-Installed {
     if ((Get-FileHash -LiteralPath $program).Hash -ne $expected) { throw 'Application binary mismatch' }
     if ((Get-ItemProperty -LiteralPath $reg).DisplayVersion -ne $Version) { throw 'Missing uninstall entry or wrong version' }
     if (!(Test-Path $startLink) -or !(Test-Path $uninstall)) { throw 'Missing Start menu link or uninstaller' }
-    $link = (New-Object -ComObject WScript.Shell).CreateShortcut($startLink)
-    if ($link.TargetPath -ne $program) { throw 'Incorrect shortcut destination' }
+    # Read Unicode paths through Windows Shell, including on non-Chinese systems.
+    $shell = New-Object -ComObject Shell.Application
+    foreach ($shortcut in $startLink,$desktopLink) {
+        $folder = $shell.Namespace((Split-Path -Parent $shortcut))
+        $item = $folder.ParseName((Split-Path -Leaf $shortcut))
+        $target = $item.GetLink.Path
+        Write-Host "Shell link: $shortcut -> $target"
+        if ($target -ne $program) { throw "Expected $program, got $target" }
+    }
 }
 $payload = Join-Path $work 'portable'
 Expand-Archive -LiteralPath $zip -DestinationPath $payload
@@ -49,6 +56,18 @@ Write-Host 'PASS Fresh per-user install, shortcuts, registry, Chinese path and s
 Invoke-Installer $setup @()
 Assert-Installed
 Write-Host 'PASS Repeat install uses the previous directory'
+# Start the installed application via the actual Start menu shortcut.
+Start-Process -FilePath $startLink -WindowStyle Hidden
+$deadline = [DateTime]::UtcNow.AddSeconds(25)
+do {
+    Start-Sleep -Milliseconds 400
+    $app = Get-Process -Name SpireManager -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $program } | Select-Object -First 1
+} until (($app -and $app.MainWindowHandle -ne 0) -or [DateTime]::UtcNow -gt $deadline)
+if (!$app -or $app.MainWindowHandle -eq 0) { throw 'Installed window did not open' }
+Write-Host "PASS Launched installed application: $($app.MainWindowTitle)"
+if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000)) { throw 'Application did not close normally' }
+# The app itself saves its preferences on exit. The uninstaller must leave that exact file intact.
+$before = (Get-FileHash -LiteralPath $marker).Hash
 Invoke-Installer $uninstall @()
 if ((Test-Path $program) -or (Test-Path $reg) -or (Test-Path $startLink) -or (Test-Path $desktopLink)) { throw 'Uninstall left application entries' }
 Write-Host 'PASS Uninstall removes application and shortcuts but keeps settings'
