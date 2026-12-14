@@ -9,9 +9,7 @@
 *.dll
 *.pck
 *.png
-!docs/editor.png
 *.bat
-!启动模组管理器.bat
 /STS2-ModManager.ps1
 /src/App.ico
 /out/

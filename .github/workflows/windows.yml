@@ -5,29 +5,103 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'packaging/**'
       - 'build.ps1'
       - '.github/workflows/windows.yml'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish a new version with its release notes after all checks pass'
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      publish: ${{ steps.ship.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: Test with temporary workshop and mod folders
         shell: powershell
         run: .\build.ps1 -Test
       - name: Build SpireManager
         shell: powershell
-        run: |
-          .\build.ps1
-          Get-FileHash .\SpireManager.exe -Algorithm SHA256
+        run: .\build.ps1
+      - name: Package installer and portable executable
+        id: package
+        shell: pwsh
+        run: .\packaging\Package.ps1
+      - name: Check installation, reinstall, uninstall and portable files
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+          SPIRE_RUNNER: ${{ runner.environment }}
+        run: .\packaging\Test-Package.ps1 -Version $env:VERSION
       - uses: actions/upload-artifact@v4
         with:
           name: SpireAtlas-Windows
-          path: SpireManager.exe
+          path: |
+            out/release/SpireAtlas-*-Setup.exe
+            out/release/SpireAtlas-*-Portable.zip
+            out/release/SHA256SUMS.txt
           if-no-files-found: error
+      - name: Check for a new release note matching the executable
+        id: ship
+        shell: pwsh
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          $note = "packaging/releases/v$env:VERSION.md"
+          $added = git diff --name-only --diff-filter=A HEAD^ HEAD -- $note
+          if ($env:PUBLISH -eq 'true' -or ($env:GITHUB_EVENT_NAME -eq 'push' -and $added -eq $note)) {
+            if (!(Test-Path -LiteralPath $note)) { throw 'Missing release notes' }
+            'publish=true' >> $env:GITHUB_OUTPUT
+          }
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.repository == 'lcl-agent/SpireWardrobe' && needs.build.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    concurrency: spire-atlas-release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: SpireAtlas-Windows
+          path: packages
+      - name: Verify and publish the tested packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$VERSION"
+          exe="SpireAtlas-$VERSION-Setup.exe"
+          zip="SpireAtlas-$VERSION-Portable.zip"
+          (cd packages && sha256sum --strict -c SHA256SUMS.txt)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then echo "Tag already exists"; exit 1; fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "尖塔万象 $VERSION · Windows" \
+            --notes-file "packaging/releases/$tag.md" --latest \
+            "packages/$exe" "packages/$zip" packages/SHA256SUMS.txt
+          gh release view "$tag" --json url,isDraft,assets --jq '{url,isDraft,assets:[.assets[]|{name,size,url}]}'
+          for file in "$exe" "$zip" SHA256SUMS.txt; do
+            curl --fail --retry 5 --retry-all-errors --location --silent --show-error \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$file" -o "$RUNNER_TEMP/$file"
+            cmp "packages/$file" "$RUNNER_TEMP/$file"
+            echo "Verified public download $file"
+          done
