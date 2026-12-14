@@ -4,9 +4,9 @@
 
 ## 下载与安装
 
-**[下载 Windows 安装版](https://github.com/lcl-agent/SpireWardrobe/releases/download/v6.8.0/SpireAtlas-6.8.0-Setup.exe)**　·　[免安装 ZIP](https://github.com/lcl-agent/SpireWardrobe/releases/download/v6.8.0/SpireAtlas-6.8.0-Portable.zip)　·　[查看最新版本](https://github.com/lcl-agent/SpireWardrobe/releases/latest)
+**[下载 Windows 安装版](https://github.com/lcl-agent/SpireAtlas/releases/download/v6.8.0/SpireAtlas-6.8.0-Setup.exe)**　·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v6.8.0/SpireAtlas-6.8.0-Portable.zip)　·　[查看最新版本](https://github.com/lcl-agent/SpireAtlas/releases/latest)
 
-适用于 64 位 Windows 10 / 11，需 .NET Framework 4.8 或更高的 4.x 版本。当前安装包和程序未做代码签名。请从本仓库的 Releases 页面下载，可用同页的 [SHA256SUMS.txt](https://github.com/lcl-agent/SpireWardrobe/releases/download/v6.8.0/SHA256SUMS.txt) 核对文件。
+适用于 64 位 Windows 10 / 11，需 .NET Framework 4.8 或更高的 4.x 版本。当前安装包和程序未做代码签名。请从本仓库的 Releases 页面下载，可用同页的 [SHA256SUMS.txt](https://github.com/lcl-agent/SpireAtlas/releases/download/v6.8.0/SHA256SUMS.txt) 核对文件。
 
 - **安装版**　退出旧版管理器，双击下载的 `SpireAtlas-6.8.0-Setup.exe` 安装包，按中文向导操作。默认安装到当前用户的应用目录，可从开始菜单打开「尖塔万象」，也可选择创建桌面快捷方式。
 - **免安装版**　解压 `SpireAtlas-6.8.0-Portable.zip` 后双击 `SpireManager.exe`。无需批处理脚本或编译工具。
@@ -152,7 +152,7 @@ Steam 可能在已停用的 `.json.off` 旁重新下载一份 `.json`。管理�
 
 打包需 PowerShell 7、Git 和 Inno Setup 6.7.3（`ISCC.exe` 在 PATH 中）。编译后执行 `pwsh -File .\packaging\Package.ps1`，在 `out/release` 获得安装包、免安装包与校验值。首次打包要联网获取对应版本的中文语言文件。
 
-普通代码推送只构建和测试。在 main 最后一次提交中新增与程序版本匹配的 `packaging/releases/v版本号.md` 才会触发正式发布。发布前更新本页的版本链接。也可以从 Windows build 工作流手动选择发布尚未使用的版本。发布任务不会覆盖现有标签。
+普通代码推送只构建和测试。在 main 最后一次提交中新增与程序版本匹配的 `packaging/releases/v版本号.md` 才会触发正式发布。发布前更新本页的版本链接。也可以从「尖塔万象 · Spire Atlas Windows build」工作流手动选择发布尚未使用的版本。发布任务不会覆盖现有标签。
 
 - src/OrderEditor.cs 和 LoadOrder.cs 负责加载顺序编辑、前置排序、游戏设置备份与恢复
 - src/Library.cs 负责配置、清单扫描和依赖关系

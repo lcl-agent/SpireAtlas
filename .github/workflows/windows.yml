@@ -1,4 +1,4 @@
-name: Windows build
+name: 尖塔万象 · Spire Atlas Windows build
 on:
   push:
     branches: [main]
@@ -67,7 +67,7 @@ jobs:
           }
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main' && github.repository == 'lcl-agent/SpireWardrobe' && needs.build.outputs.publish == 'true'
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'lcl-agent' && github.repository_id == '1494898816' && needs.build.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     permissions:
