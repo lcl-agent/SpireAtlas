@@ -71,6 +71,16 @@ public partial class Manager {
             else if(legacy=="特效动画")info.Kind="特效与动画";
             else {info.Kind="待归类";info.Source="没有可靠线索";}
         }
+        var index=m.Profile;
+        if(IsSkinTool(m)){
+            info.Kind="便捷工具";info.Source="换肤工具标识";return info;
+        }
+        bool infer=index!=null&&index.Error==""&&(info.Kind=="待归类"||Visual(info.Kind));
+        // A code-driven skin may ship only cards in the pack. Absence of a skeleton proves nothing.
+        bool strong=infer&&(!m.HasCode||index.Kind=="角色外观"||index.Kind=="卡牌插画"&&index.Hero!="");
+        if(infer&&index.Kind!=""&&(index.Kind==info.Kind||strong&&(info.Kind=="待归类"||info.Source=="旧版分组记录"&&!m.HasCode))){
+            info.Kind=index.Kind;info.Source="资源索引";
+        }
         string hero=UniqueHero(label);
         if(hero==""){
             hero=Heroes.FirstOrDefault(x=>legacy.EndsWith("/"+x))??"";
@@ -80,8 +90,18 @@ public partial class Manager {
                 if(!string.IsNullOrEmpty(hero))info.HeroSource="模组说明";
             }
         }else if(hero!=null)info.HeroSource="名称或 ID";
+        if(infer&&Visual(info.Kind)){
+            bool body=info.Kind=="角色外观";
+            if(!body||index.Kind=="角色外观"){
+                if(index.Multiple)hero=null;
+                else if(index.Hero!=""){
+                    if(hero==""||hero==index.Hero||info.HeroSource=="旧版分组记录"){hero=index.Hero;info.HeroSource="资源索引";}
+                    else hero=null;
+                }
+            }
+        }
         info.Hero=hero??"";info.Ambiguous=hero==null;
-        if(info.Ambiguous)info.HeroSource="提到多个角色，需手动指定";
+        if(info.Ambiguous)info.HeroSource="角色线索不唯一";
         return info;
     }
     static bool Visual(string kind){
@@ -129,7 +149,7 @@ public partial class Manager {
         return Linked(m)&&All.Any(b=>b.Bundle==m.Bundle&&IsBody(b)&&(HeroOf(m)==""||HeroOf(b)==HeroOf(m)))?"跟随套装":"独立切换";
     }
     void InspectRecognition(Mod m){
-        string msg=Explain(m)+"\n\n角色和搭配决定换装范围。用途只影响分类，自定义分组只用于整理。\n";
+        string msg=Explain(m)+(m.Profile==null?"":"\n\n"+m.Profile.Details())+"\n\n角色和搭配决定换装范围。用途只影响分类，自定义分组只用于整理。\n";
         var choice=Pick("识别依据",new[]{"修改用途","修改角色","修改搭配规则"},msg);
         if(choice=="修改用途")ChoosePurpose(new List<Mod>{m});
         if(choice=="修改角色")AssignHero(new[]{m});

@@ -127,6 +127,10 @@ public class Need { public string Id,Min; }
 public class Mod {
     public string File,Id,Name,Version,Author,Description,Workshop,MinGame,Hash;
     public bool Original,NativeOff,Pair,Drift;
+    internal string SkinHint="";
+    internal ResourceProfile Profile;
+    internal string PackStamp="";
+    internal bool HasCode;
     public bool On {get;internal set;}
     internal string RowKey {get{return (Pair?File:Key)+"\0"+Workshop+"\0"+Id;}}
     internal string PlanKey {get{return RowKey+"\0"+Account;}}
@@ -174,6 +178,9 @@ public class Mod {
         var m=new Mod{File=path,Id=o.Str("id"),Name=o.Str("name"),Version=o.Str("version"),Author=o.Str("author"),
             Description=o.Str("description"),Workshop=workshop,MinGame=o.Str("min_game_version"),Hash=Data.Hash(path)};
         if(snapshot!=m.Hash)throw new IOException("清单正在更新，请稍后刷新");
+        object code;m.HasCode=o.TryGetValue("has_dll",out code)&&true.Equals(code);
+        try{m.PackStamp=ResourceScan.Stamp(ResourceScan.PackPath(m,o));}
+        catch(Exception){m.PackStamp="unavailable";}
         m.Original=m.On=!path.EndsWith(".off",StringComparison.OrdinalIgnoreCase);
         m.Pair=System.IO.File.Exists(m.Original?path+".off":m.Key);
         object deps;

@@ -8,6 +8,7 @@ namespace Spire {
 internal sealed class PlanReview {
     static readonly StringComparer Ids=StringComparer.OrdinalIgnoreCase;
     readonly Dictionary<Mod,List<string>> issues=new Dictionary<Mod,List<string>>();
+    readonly Dictionary<Mod,string> hints=new Dictionary<Mod,string>();
     readonly HashSet<Mod> enabled;
     readonly ILookup<string,Mod> active;
     readonly Catalog catalog;
@@ -41,21 +42,26 @@ internal sealed class PlanReview {
     internal void CheckHero(string hero,IEnumerable<List<Mod>> groups,Func<Mod,bool> body){
         var bodies=groups.Select(g=>g.FirstOrDefault(m=>enabled.Contains(m)&&body(m)))
             .Where(m=>m!=null).Distinct().ToList();
-        if(bodies.Count>1)foreach(var m in bodies)issues[m].Add(hero+" 同时启用了多套外观，请核对");
+        if(bodies.Count<2)return;
+        if(enabled.Any(Manager.IsSkinTool)){
+            foreach(var m in bodies)hints[m]=hero+" 有 "+bodies.Count+" 套候选外观，请核对游戏内换肤工具的实际选择。";
+        }else foreach(var m in bodies)issues[m].Add(hero+" 同时启用了多套外观，请核对");
     }
     internal void Publish(){
         foreach(var entry in issues){
+            entry.Key.SkinHint=hints.ContainsKey(entry.Key)?hints[entry.Key]:"";
             entry.Key.Issues.Clear();
             entry.Key.Issues.AddRange(entry.Value);
         }
     }
-    internal static string Report(Catalog catalog,Func<Mod,IEnumerable<string>> problems){
+    internal static string Report(Catalog catalog,Func<Mod,IEnumerable<string>> problems,IEnumerable<string> advice=null){
         var lines=new List<string>(catalog.Errors);
         if(catalog.NativeDisabled)lines.Add("游戏设置中的模组总开关已关闭。");
         foreach(var m in catalog.All)foreach(var note in problems(m))lines.Add(m.Name+" · "+note);
+        lines.AddRange((advice??catalog.All.Select(m=>m.SkinHint)).Where(x=>!string.IsNullOrEmpty(x)));
         return string.Join("\n",lines.Distinct());
     }
-    internal string Report(){return Report(catalog,m=>issues[m]);}
+    internal string Report(){return Report(catalog,m=>issues[m],hints.Values);}
 
     // Compute a transitive proposal first. Never guess between two providers.
     internal static Dictionary<Mod,bool> Prerequisites(Catalog catalog){

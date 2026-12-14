@@ -10,6 +10,50 @@ using System.IO.Compression;
 using System.Collections.Generic;
 namespace Spire {
 public partial class Manager {
+    internal void ProfileChecks(){
+        win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
+        var row=All.Single(m=>m.Id=="Example");
+        var companion=All.Single(m=>m.Id=="RegentSkin");
+        var helper=All.Single(m=>m.Id=="Sts2SkinManager");
+        var frame=new System.Windows.Threading.DispatcherFrame();
+        var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(35)};
+        var deadline=DateTime.UtcNow.AddSeconds(10);
+        timer.Tick+=(s,e)=>{if(row.Profile!=null&&companion.Profile!=null||DateTime.UtcNow>deadline)frame.Continue=false;};
+        timer.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);timer.Stop();
+        Checks.Test(row.Profile!=null&&companion.Profile!=null,"background index result published on visible catalog");
+        Checks.Test(HeroOf(row)=="储君"&&IsBody(row)&&Purpose(row)=="角色外观","opaque package classified by skeleton");
+        Checks.Test(Purpose(companion)=="角色外观"&&IsBody(companion)&&companion.Profile.Kind=="卡牌插画","code skin with portraits keeps its body role");
+        Checks.Test(Purpose(helper)=="便捷工具"&&!IsBody(helper)&&Report().Contains("候选外观"),"in-game skin tool gives contextual advice");
+        Checks.Test(!row.Issues.Any()&&!companion.Issues.Any()&&Report().Split('\n').Length==1,"one advisory per hero, no false issue counts");
+        var scoped=InspectPlan(m=>m!=helper).Report();
+        Checks.Test(scoped.Contains("多套外观")&&!scoped.Contains("候选外观"),"disabled skin tool cannot change scoped review");
+        row.Needs.Add(new Need{Id="Absent",Min=""});UpdatePlan();
+        Checks.Test(row.Issues.Any(x=>x.Contains("缺少前置"))&&Report().Contains("候选外观"),"skin advice cannot hide missing dependencies");
+        row.Needs.Clear();UpdatePlan();
+        var group=Outfits("储君").Single(g=>g.Contains(row));
+        string temp=Path.GetDirectoryName(row.File),cover=Path.Combine(temp,"mod_image.png");
+        Shot("resource-test",1100,720);
+        File.Copy(@"tests\resource-test.png",cover);
+        File.WriteAllText(Path.Combine(temp,"preview.jpg"),"bad");
+        Checks.Test(Cover(group)!=null,"broken sidecar falls through to local mod image");
+        covers[CoverKey(group)]="";
+        Checks.Test(Cover(group)==null&&File.Exists(cover),"hiding cover leaves original in place");
+        covers.Remove(CoverKey(group));File.Delete(cover);
+        Checks.Test(Cover(group)==null,"sidecar is not locked or used after removal");
+        p.Heroes[row.Id]="";p.Body[row.Id]=false;p.Kinds[row.Id]="便捷工具";Reclassify();
+        Checks.Test(HeroOf(row)==""&&!IsBody(row)&&Purpose(row)=="便捷工具"&&Dirty.Count==0,"manual decisions outrank resource evidence");
+        var before=cat;
+        var share=ShareCode.Encode(cat);
+        covers[CoverKey(group)]=cover;
+        Checks.Test(ShareCode.Encode(cat)==share,"local artwork and paths excluded from shared setup");
+        File.SetLastWriteTimeUtc(Path.Combine(temp,"Example.pck"),DateTime.UtcNow.AddMinutes(-2));
+        var after=Catalog.Load(p,false);
+        Checks.Test(new CatalogDelta(before,after).Changed.Contains(row.Name),"PCK update detected without manifest change");
+        Checks.Test(ResourceScan.Run(before.All,System.Threading.CancellationToken.None).Skipped.Count==1,"stale pack not presented as a clean audit");
+        PrepareProfiles(after);
+        Checks.Test(after.All.Single(x=>x.Id==row.Id).Profile==null&&after.All.Single(x=>x.Id==companion.Id).Profile!=null,"invalidate only changed resource observations");
+        win.Close();
+    }
     void Shot(string name,int w,int h){
         ShotWindow(win,name,w,h);
     }
@@ -540,10 +584,50 @@ public partial class Manager {
 }
 public static class Checks {
     public static void Test(bool pass,string title){if(!pass)throw new Exception(title);Console.WriteLine("PASS "+title);}
-    [STAThread] public static int Main(){
+    static void ResourceFixture(string dir){
+        var token=System.Threading.CancellationToken.None;
+        var mixed=ResourceProfile.Analyze(new[]{"Demo/animations/characters/silent/hero.skel.import","images/card_portraits/regent/card.png.import","images/packed/card_portraits/regent/other.webp","localization/en/characters.json"},token);
+        Test(mixed.Kind=="角色外观"&&mixed.Hero=="静默猎手"&&mixed.Counts["卡图"]==2&&mixed.Counts["文本"]==1,"mixed pack separates body from card targets");
+        Test(ResourceProfile.Analyze(new[]{"characters/custom/walk.skel","addons/ui.cs","characters/ironclad/draft.txt",".godot/imported/characters/fool/hero.skel"},token).Kind=="","ignore unknown heroes, scripts and imported caches");
+        var two=ResourceProfile.Analyze(new[]{"characters/regent/one.skel","characters/defect/two.skel"},token);
+        Test(two.Multiple&&two.Hero=="","ambiguous skeleton paths not assigned to one hero");
+        Test(ResourceProfile.Analyze(new[]{"card_art/necrobinder/icon.webp"},token).Hero=="骨妹","card target from exact directory");
+        Test(ResourceProfile.Analyze(new[]{"ui/icons/map.png.import"},token).Kind=="界面与图标","icons classified from pack");
+        Test(ResourceProfile.Analyze(new[]{"fx/frames/hand/0001.png.import"},token).Kind=="特效与动画","frame sequence classified separately");
+        Test(ResourceProfile.Analyze(new[]{"localization/en/hero.json"},token).Kind=="文本与翻译","language resources recognized");
+        var p=new Prefs{Game=dir,Workshop=""};p.Save(dir);File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        foreach(var id in new[]{"Example","RegentSkin","Sts2SkinManager"}){
+            var package=Directory.CreateDirectory(Path.Combine(dir,"mods",id)).FullName;
+            File.WriteAllText(Path.Combine(package,id+".json"),Manifest(id));
+            if(id=="Sts2SkinManager")continue;
+            using(var w=new BinaryWriter(File.Create(Path.Combine(package,id+".pck")))){
+                w.Write(0x43504447);w.Write(2);w.BaseStream.Position=96;
+                bool first=id=="Example";
+                var paths=new List<string>{"shared/a.tres","shared/b.tres",first?"card_art/regent/key.png.import":"card_art/regent/key.png"};
+                if(first){paths.Add("characters/regent/base.skel.import");paths.Add("shared/b.tres.import");paths.Add("local.tres");paths.Add("local.tres.remap");}
+                w.Write(paths.Count);
+                foreach(var key in paths){
+                    var encoded=System.Text.Encoding.UTF8.GetBytes(key);
+                    w.Write(encoded.Length);w.Write(encoded);w.Write(0L);w.Write(1L);w.Write(Enumerable.Repeat((byte)(first?1:2),16).ToArray());w.Write(0);
+                }
+            }
+        }
+        var cat=Catalog.Load(p,false);
+        var scan=ResourceScan.Run(cat.All,token);
+        Test(scan.Groups.Count==1&&scan.Groups[0].Mods.Count==2&&scan.Conflicts.Count==3,"overlap group deduplicates owners and ignores self-collisions");
+        Test(scan.Groups[0].Different==1&&scan.Groups[0].Unknown==2,"indirect paths are hints, not known differences");
+        Test(scan.Conflicts.All(x=>!x.Contains("local.tres"))&&scan.Summary(false).Contains("3 条潜在覆盖"),"summary reports logical paths only");
+        new Manager(dir,false).ProfileChecks();
+    }
+    [STAThread] public static int Main(string[] args){
         var dir=Path.Combine(Path.GetTempPath(),"spire-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
         try {
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            ResourceFixture(Directory.CreateDirectory(Path.Combine(dir,"resources")).FullName);
+            if(args.Length==1&&args[0]=="--resources"){
+                RecognitionFixture(Directory.CreateDirectory(Path.Combine(dir,"recognition")).FullName);
+                return 0;
+            }
             NativeSwitches(Directory.CreateDirectory(Path.Combine(dir,"switches")).FullName);
             TestAtlas(Directory.CreateDirectory(Path.Combine(dir,"atlas")).FullName);
             CheckSwitchPlan();

@@ -73,7 +73,8 @@ public partial class Manager {
             choose.Foreground=Ink(color);choose.Background=Ink("#18"+color.Substring(1));choose.Padding=new Thickness(13,6,13,6);
             side.Children.Add(choose);
             var more=ButtonOf("相关模组  "+related.Count,()=>Navigate("h:"+hero));more.FontSize=12;more.Foreground=Ink(Muted);more.Padding=new Thickness(6,6,6,2);side.Children.Add(more);
-            if(on.Count==1&&Cover(on[0])!=null)side.Background=Ink("#D5191E26");
+            var picture=on.Count==1&&HasActiveBody(on[0])?Cover(on[0]):null;
+            if(picture!=null)side.Background=Ink("#D5191E26");
             DockIn(row,side,Dock.Right);
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var namebar=new DockPanel();
@@ -82,15 +83,16 @@ public partial class Manager {
             body.Children.Add(namebar);
             int bodies=on.Count(HasActiveBody);
             string current=on.Count==0?"原版外观":string.Join("  +  ",on.Select(OutfitName));
-            if(bodies>1)current="多套已开  ·  "+current;
+            bool selector=bodies>1&&on.SelectMany(group=>group).Any(m=>m.SkinHint!="");
+            if(bodies>1)current=(selector?"游戏内核对  ·  ":"多套已开  ·  ")+current;
             else if(on.Count>1)current=(bodies==0?"仅组件  ·  ":"混搭  ·  ")+current;
             else if(on.Count==1&&on[0].Any(m=>!m.On))current+="  ·  部分启用";
             if(on.Count==1&&!on[0].Any(m=>IsBody(m)&&m.On))current="仅组件  ·  "+OutfitName(on[0]);
-            var now=Label(current,bodies>1?Warn:Light,14);now.Margin=new Thickness(0,7,0,0);now.ToolTip=current;body.Children.Add(now);
+            var now=Label(current,bodies>1&&!selector?Warn:Light,14);now.Margin=new Thickness(0,7,0,0);now.ToolTip=current;body.Children.Add(now);
             DockIn(row,body,Dock.Left);
             var bg=new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#28"+color.Substring(1)),(Color)ColorConverter.ConvertFromString("#051E222B"),0);
             var card=new Border{Background=Ink("#1B2029"),CornerRadius=new CornerRadius(10),Margin=new Thickness(0,0,6,10),
-                Child=new Border{Background=bg,CornerRadius=new CornerRadius(10),Child=WithCover(row,on.Count==1?Cover(on[0]):null)}};
+                Child=new Border{Background=bg,CornerRadius=new CornerRadius(10),Child=WithCover(row,picture)}};
             card.Cursor=System.Windows.Input.Cursors.Hand;
             card.MouseLeftButtonUp+=(s,e)=>{if(!e.Handled){e.Handled=true;OutfitMenu(hero);}};
             looks.Children.Add(card);

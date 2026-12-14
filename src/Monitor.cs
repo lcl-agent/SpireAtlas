@@ -63,7 +63,7 @@ public partial class Manager {
             if(act!=null)act();else if(UpdateCount==0)Navigate("issue");else if(guardWaiting||candidate!=null)GuardSettings();else Navigate("updates");
         });
         win.Closed+=(s,e)=>{
-            closed=true;
+            closed=true;if(profileTask!=null)profileTask.Cancel();
             if(monitor!=null)monitor.Stop();
             if(watcher!=null)watcher.Dispose();
         };
@@ -98,6 +98,7 @@ public partial class Manager {
     void ChangedFile(object sender,FileSystemEventArgs args){
         string name=args.Name??"";
         if(args.ChangeType!=WatcherChangeTypes.Changed||
+           name.EndsWith(".pck",StringComparison.OrdinalIgnoreCase)||
            name.EndsWith(".json",StringComparison.OrdinalIgnoreCase)||
            name.EndsWith(".json.off",StringComparison.OrdinalIgnoreCase))
             Interlocked.Increment(ref revision);

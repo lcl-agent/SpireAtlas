@@ -127,7 +127,7 @@ public partial class Manager {
         var photo=Cover(group);
         if(photo!=null){
             var thumb=ButtonOf(Thumbnail(photo),()=>ViewCover(photo,OutfitName(group)));
-            thumb.Padding=new Thickness(0);thumb.ToolTip="查看大图";DockIn(dock,thumb,Dock.Left);
+            thumb.Padding=new Thickness(0);thumb.ToolTip=covers.ContainsKey(CoverKey(group))?"本地预览 · 点击放大":"模组自带封面 · 点击放大";DockIn(dock,thumb,Dock.Left);
         }
         var title=plain?"原版外观":OutfitName(group);
         var state=plain?"":group.Count==1?group[0].Version:group.Count(x=>x.On)+" / "+group.Count+" 件";
@@ -218,6 +218,9 @@ public partial class Manager {
         if(ToApply.Count>delta.Count)ActionButton(box,"另有 "+(ToApply.Count-delta.Count)+" 项改动 · 查看全部",()=>Navigate("dirty"));
         Divider(box);
         box.Children.Add(Label("兼容性提醒",Light,14,true));
+        var advice=SkinAdvice();
+        if(advice!="")box.Children.Add(Wrap(advice,Gold,12));
+        ActionButton(box,"检查资源覆盖",ScanResources);
         var bundles=new HashSet<string>(groups.SelectMany(g=>g).Where(IsBody).Select(m=>m.Bundle).Where(x=>x!=""));
         var shared=All.Where(m=>bundles.Contains(m.Bundle)&&HeroOf(m)!=""&&HeroOf(m)!=hero).ToList();
         if(shared.Count>0)box.Children.Add(Wrap("以下项目属于其他角色，不随本次换装切换 · "+string.Join("、",shared.Select(m=>m.Name)),Warn,12));
@@ -227,7 +230,7 @@ public partial class Manager {
         if(Report()!="")ActionButton(box,"检查全局依赖",Review);
         Divider(box);
         box.Children.Add(Label("搭配与预览",Light,14,true));
-        box.Children.Add(Wrap("点套装旁的图片按钮添加本地预览图。切换套装会保留独立组件的开关。",Muted,12));
+        box.Children.Add(Wrap("优先显示你指定的图片，其次使用模组自带封面。点击缩略图放大，图片按钮可更换或隐藏。",Muted,12));
         box.Children.Add(Wrap("保存搭配只记录此角色。底部「应用更改」会写入所有待应用项。",Muted,12));
     }
 }

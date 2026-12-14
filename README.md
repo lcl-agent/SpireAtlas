@@ -8,7 +8,7 @@
 
 把 Steam 创意工坊和本地模组放在一个库里。开局前核对依赖，联机前发一条分享码，更新后用快照找回原来的开关。
 
-**[下载 Windows 安装版 7.0.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.0.0/SpireAtlas-7.0.0-Setup.exe)**　 ·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.0.0/SpireAtlas-7.0.0-Portable.zip)　 ·　[更新记录](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.0.0/SHA256SUMS.txt)
+**[下载 Windows 安装版 7.1.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Setup.exe)**　 ·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Portable.zip)　 ·　[更新记录](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SHA256SUMS.txt)
 
 适用于 64 位 Windows 10 / 11 和 .NET Framework 4.8。中文界面，非官方工具。安装包未签名，请从本仓库下载。升级前先退出旧版。
 
@@ -30,7 +30,9 @@
 
 ### 为什么更新后外观叠在一起？
 
-先在「运行日志」看上次实际加载了哪些模组，再检查工坊项目里的组件开关。多个模组使用相同资源路径时，覆盖检查会区分摘要不同、相同和无法确定的情况。拖动加载顺序可以调整请求顺序，独立模型叠加仍需检查具体模组。
+先在「运行日志」看上次实际加载了哪些模组，再检查工坊项目里的组件开关。在「角色搭配」中点「换搭配 → 检查资源覆盖」，可以按模组组合查看重合路径，直接跳转到相关模组。若启用了游戏内换肤工具，还要核对游戏内的选择。独立叠加的模型未必能通过排序解决。
+
+**7.1 新增**　点模组详情里的「包内资源」查看角色骨骼、卡图、图标等索引线索。角色搭配会优先显示手动选择的图片，其次显示模组自带的本地封面。分享码只包含组合信息。
 
 | 调整加载顺序 | 按角色搭配组件 |
 | --- | --- |

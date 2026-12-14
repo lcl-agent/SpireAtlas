@@ -8,7 +8,7 @@
 
 Manage Steam Workshop components and local mods in one library. Preview switch changes, check dependencies and compare a planned co-op setup with a friend.
 
-**[Windows installer 7.0.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.0.0/SpireAtlas-7.0.0-Setup.exe)**　 ·　[Portable ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.0.0/SpireAtlas-7.0.0-Portable.zip)　 ·　[Release notes](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.0.0/SHA256SUMS.txt)
+**[Windows installer 7.1.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Setup.exe)**　 ·　[Portable ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SpireAtlas-7.1.0-Portable.zip)　 ·　[Release notes](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.1.0/SHA256SUMS.txt)
 
 **The app and installer are in Simplified Chinese.** Requires 64-bit Windows 10 or 11 and .NET Framework 4.8. Releases are unsigned. Download from this repository and close the previous version before updating.
 
@@ -29,7 +29,8 @@ Open **分享与快照**. Send a code with **复制当前分享码** or paste on
 ## Diagnose and recover
 
 - **运行日志** compares the previous launch with your plan and separates explicit initialization errors from disabled mods.
-- **检查资源覆盖** reads Godot PCK v2 and v3 indexes. Matching paths can indicate overlap. The scan cannot determine final rendering or code compatibility.
+- **包内资源** shows evidence from the local pack index. Manual classification takes precedence. The outfit editor can display a local cover shipped alongside a mod. Covers are never included in shared codes or releases.
+- **检查资源覆盖** groups overlapping paths by the mods involved. Imported paths are flagged for review. An enabled skin can be a candidate for an in-game selector. Check the actual selection in-game. The scan cannot determine final rendering or code compatibility.
 - **加载顺序** lets you reorder saved entries and check dependencies. **角色搭配** previews character-specific changes before applying them.
 - Keep up to 20 automatic switch snapshots plus manual ones. Back up dedicated local mod folders with **版本备份与恢复** before replacing their files. Steam manages Workshop downloads. Back up important saves separately.
 - **设置与工具 → 管理器更新** checks for stable releases. Startup checks are opt-in. Downloaded packages are checked against the release checksum and installed manually.

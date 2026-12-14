@@ -12,7 +12,7 @@ internal sealed class CatalogDelta {
         var disk=before.All.ToLookup(m=>m.File,StringComparer.OrdinalIgnoreCase);
         foreach(var m in after.All){
             var prev=disk[m.File].FirstOrDefault();
-            if(prev==null||prev.Hash!=m.Hash||prev.Pair!=m.Pair||prev.NativeState!=m.NativeState||
+            if(prev==null||prev.PackStamp!=m.PackStamp||prev.Hash!=m.Hash||prev.Pair!=m.Pair||prev.NativeState!=m.NativeState||
                prev.Account!=m.Account||prev.NativeOff!=m.NativeOff||prev.Original!=m.Original||
                !Data.Same(prev.RowKey,m.RowKey)||prev.Baseline!=m.Baseline||
                (prev.Previous==null?"":prev.Previous.Hash)!=(m.Previous==null?"":m.Previous.Hash))

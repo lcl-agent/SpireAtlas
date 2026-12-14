@@ -29,7 +29,9 @@ public partial class Manager {
     BitmapImage Picture(string file){
         if(string.IsNullOrWhiteSpace(file)||!Path.IsPathRooted(file)||file.StartsWith(@"\\")||!File.Exists(file))return null;
         BitmapImage image;
-        if(images.TryGetValue(file,out image))return image;
+        var detail=new FileInfo(file);
+        var cacheKey=file+"|"+detail.Length+"|"+detail.LastWriteTimeUtc.Ticks;
+        if(images.TryGetValue(cacheKey,out image))return image;
         using(var input=File.OpenRead(file)){
             var decoder=BitmapDecoder.Create(input,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
             var first=decoder.Frames[0];
@@ -41,26 +43,66 @@ public partial class Manager {
             if(w>=h)image.DecodePixelWidth=Math.Min(1024,w);else image.DecodePixelHeight=Math.Min(1024,h);
             image.EndInit();image.Freeze();
         }
-        if(images.Count>=16)images.Clear();images[file]=image;return image;
+        if(images.Count>=16)images.Clear();images[cacheKey]=image;return image;
+    }
+    // Only explicit sidecar covers from the selected body. No archive extraction or network fallback.
+    internal static IEnumerable<string> Sidecars(Mod m){
+        if(m==null||m.Pair||string.IsNullOrEmpty(m.File))yield break;
+        string folder=Path.GetDirectoryName(m.File);
+        if(!Path.IsPathRooted(folder)||folder.StartsWith(@"\\")||!Directory.Exists(folder)||Data.Link(folder))yield break;
+        foreach(var name in new[]{"preview.png","preview.jpg","preview.jpeg","mod_image.png","mod_image.jpg","mod_image.jpeg"}){
+            var file=Path.Combine(folder,name);
+            if(File.Exists(file)&&!Data.Link(file)&&new FileInfo(file).Length<=8388608)yield return file;
+        }
     }
     BitmapImage Cover(List<Mod> group){
-        if(group==null)return null;
-        string file;if(!covers.TryGetValue(CoverKey(group),out file))return null;
-        try{return Picture(file);}catch(Exception){return null;}
+        if(group==null||readOnly)return null;
+        string file;
+        try{
+            if(covers.TryGetValue(CoverKey(group),out file))return Picture(file);
+            var owner=group.FirstOrDefault(IsBody);
+            foreach(var image in Sidecars(owner)){
+                try{return Picture(image);}catch(Exception){}
+            }
+        }catch(Exception){}
+        return null;
+    }
+    void OfferPreview(DockPanel head,Mod m){
+        if(readOnly||m.Pair)return;
+        try{
+            if(!Sidecars(m).Any())return;
+            var view=ButtonOf(Icon("\uEB9F",Muted,16),()=>{
+                foreach(var file in Sidecars(m)){
+                    BitmapImage photo;
+                    try{photo=Picture(file);}catch(Exception){continue;}
+                    if(photo!=null){ViewCover(photo,m.Name+" · 模组自带封面");return;}
+                }
+                Info("无法显示封面","文件可能已更新，或格式不受支持。");
+            });
+            view.Padding=new Thickness(8,6,8,6);view.ToolTip="查看模组自带封面";
+            DockIn(head,view,Dock.Left);
+        }catch(IOException){}catch(UnauthorizedAccessException){}
     }
     void ChooseCover(List<Mod> group){
         if(coverError!=null){Info("预览图设置无法读取",coverError);return;}
         string key=CoverKey(group);
         var updated=new Dictionary<string,string>(covers);
-        if(covers.ContainsKey(key)){
-            var choice=Pick(OutfitName(group),new[]{"更换预览图","移除预览图"},"仅引用本机图片，移除不会删除原文件。");
+        if(covers.ContainsKey(key)||Cover(group)!=null){
+            bool hidden=covers.ContainsKey(key)&&covers[key]=="";
+            var options=new List<string>{"选择本地预览图"};
+            if(!hidden)options.Add("隐藏预览图");
+            if(covers.ContainsKey(key))options.Add("恢复自动选择");
+            var choice=Pick(OutfitName(group),options,"只在本机显示，原图留在原处。分享码和快照都不含图片。");
             if(choice==null)return;
-            if(choice=="移除预览图"){updated.Remove(key);Data.Write(CoverFile,updated);covers=updated;Draw();return;}
+            if(choice!="选择本地预览图"){
+                if(choice=="隐藏预览图")updated[key]="";else updated.Remove(key);
+                Data.Write(CoverFile,updated);covers=updated;Draw();return;
+            }
         }
         var dlg=new OpenFileDialog{Title="为「"+OutfitName(group)+"」选择本地预览图",Filter="预览图|*.png;*.jpg;*.jpeg;*.bmp"};
         if(dlg.ShowDialog(win)!=true)return;
         try {
-            images.Remove(dlg.FileName);
+            images.Clear();
             if(Picture(dlg.FileName)==null)throw new IOException("请使用本机图片。");
         }catch(Exception e){Info("无法显示图片",e.Message);return;}
         updated[key]=dlg.FileName;Data.Write(CoverFile,updated);covers=updated;Draw();

@@ -24,7 +24,7 @@ public partial class Manager {
         Edited();
     }
     void ChoosePurpose(List<Mod> list){
-        string chosen=Pick("设置用途",new[]{"自动识别"}.Concat(Kinds),"按名称、清单 ID 和模组说明推断。手动设置优先，不改变套装和启停状态。");
+        string chosen=Pick("设置用途",new[]{"自动识别"}.Concat(Kinds),"结合资源索引、名称、清单 ID 和说明推断。手动设置优先，不改变套装和启停状态。");
         if(chosen!=null)SetPurpose(list,chosen);
     }
     bool Faceted(string key){return key.StartsWith("t:")||key.StartsWith("c:")||key.StartsWith("h:")||key=="shared"||key=="none";}

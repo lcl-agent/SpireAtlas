@@ -64,7 +64,7 @@ public partial class Manager {
     void Save() {p.Save(home);}
     void Edited(){Save();foreach(var m in All)m.Decorate(p);Reclassify();UpdatePlan();Draw();}
     void AdoptCatalog(Catalog value) {
-        cat=value;Reclassify();UpdatePlan();session=Session.Read(LogFile);tx=new Transactions(home,p);canRedoFiles=IsUndo(tx,tx.Last);
+        PrepareProfiles(value);cat=value;Reclassify();UpdatePlan();session=Session.Read(LogFile);tx=new Transactions(home,p);canRedoFiles=IsUndo(tx,tx.Last);
         Txt("GameVer").Text=cat.GameVersion;
     }
     void Reload() {
@@ -274,9 +274,10 @@ public partial class Manager {
         badge.HorizontalAlignment=HorizontalAlignment.Right;DockIn(head,badge,Dock.Right);box.Children.Add(head);
         var favorite=ButtonOf(Icon(m.Star?"\uE735":"\uE734",m.Star?Gold:Muted,16),()=>Star(m));
         favorite.ToolTip=m.Star?"已收藏 · 点击取消":"未收藏 · 点击收藏";favorite.Padding=new Thickness(9,6,9,6);
-        DockIn(head,favorite,Dock.Left);head.LastChildFill=false;
+        DockIn(head,favorite,Dock.Left);OfferPreview(head,m);head.LastChildFill=false;
         var name=Wrap(m.Name,Light,18);name.FontWeight=FontWeights.Bold;name.Margin=new Thickness(0,12,0,0);box.Children.Add(name);
         box.Children.Add(Wrap(m.Version+"    ·    "+(m.Author==""?"未知作者":m.Author),Muted,12));
+        if(m.SkinHint!="")box.Children.Add(Wrap(m.SkinHint,Muted,12));
         foreach(var err in m.Issues)box.Children.Add(Wrap(err,Warn));
         if(m.Previous!=null){
             box.Children.Add(Wrap(UpdateNote(m),Gold));
@@ -296,6 +297,8 @@ public partial class Manager {
         MenuProperty(box,"角色",HeroOf(m)==""?"通用 / 未指定":HeroOf(m),menu=>RoleChoices(menu,list));
         Property(box,"搭配",RoleLabel(m),()=>SetBody(m));
         Property(box,"识别依据",p.Body.ContainsKey(m.Id)||p.Heroes.ContainsKey(m.Id)||p.Kinds.ContainsKey(m.Id)?"含手动设置":detected[m].Source,()=>InspectRecognition(m));
+        if(m.Profile!=null)Property(box,"包内资源",m.Profile.Brief,()=>Info(m.Name,m.Profile.Details()));
+        if(IsSkinTool(m))box.Children.Add(Wrap("此工具可能在游戏内控制皮肤。尖塔万象仅显示模组开关，未读取或改写它的选择。",Gold,12));
         MenuProperty(box,"分组",m.Category==""?"未分组":m.Category.Replace("/"," / "),menu=>GroupChoices(menu,list,false));
         MenuProperty(box,"套装",m.Bundle==""?"未加入":m.Bundle,menu=>GroupChoices(menu,list,true));
         Property(box,"备注",m.Note==""?"添加备注":m.Note,()=>Note(m));
