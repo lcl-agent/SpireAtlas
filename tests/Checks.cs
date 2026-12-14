@@ -416,7 +416,18 @@ public partial class Manager {
         Checks.Test(Dirty.Count==0&&!File.Exists(tx.Last)&&!File.Exists(tx.GuardLast),"classification makes no file changes");
         win.Close();
     }
+    public void CheckHome(){
+        win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
+        Checks.Test(section=="all"&&Txt("Title").Text=="模组库"&&shown.Count==All.Count,"first run opens the full mod library");
+        Checks.Test(win.Title==Product.Title+" "+Product.Version&&Txt("ProductName").Text==Product.Name&&
+            Txt("ProductCaption").Text.Contains(Product.Version),"product identity matches the window and sidebar");
+        Shot("library",1200,760);
+        Shot("library-small",960,580);
+        Checks.Test(Txt("ProductCaption").ActualHeight>0&&Txt("ProductCaption").DesiredSize.Width<=Find<ColumnDefinition>("NavWidth").ActualWidth-18,"compact sidebar shows product caption");
+        win.Close();
+    }
     public void CheckUI(){
+        Checks.Test(section=="studio","returning players retain their chosen outfit page");
         Console.WriteLine("Mods {0} enabled {1} categories {2} bundles {3} presets {4} notes {5} errors {6}",All.Count,All.Count(m=>m.On),p.categories.Count,p.bundles.Values.Distinct().Count(),p.presets.Count,p.notes.Count,Report());
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
         Navigate("studio");Shot("studio",1320,840);
@@ -479,6 +490,7 @@ public static class Checks {
         var dir=Path.Combine(Path.GetTempPath(),"spire-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
         try {
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            LibraryFixture(Directory.CreateDirectory(Path.Combine(dir,"library")).FullName);
             string fixture=Path.Combine(dir,"fixture");
             Directory.CreateDirectory(fixture);Fixture(fixture);
             new Manager(fixture,false).CheckUI();
@@ -516,8 +528,30 @@ public static class Checks {
         p.Save(dir);
         new Manager(dir,false).CheckRecognition();
     }
-    static void Fixture(string dir){
+    static void LibraryFixture(string dir){
         var p=new Prefs{Game=dir};
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        var mods=Directory.CreateDirectory(Path.Combine(dir,"mods")).FullName;
+        var data=new[]{
+            new[]{"MapNotes","地图笔记","便捷工具","在地图上为路线添加标记，随时回看下一层的选择。"},
+            new[]{"MoreEvents","旅途奇遇","玩法内容","为旅途增加新的事件。"},
+            new[]{"CardSearch","卡牌速查","便捷工具","按关键词筛选卡牌。"},
+            new[]{"Clock","战斗计时","界面与图标","在回合结束时显示用时。"},
+            new[]{"FasterLoad","加载优化","性能与修复","优化资源加载。"},
+            new[]{"FontPack","清晰字体","文本与翻译","调整中文字体。"},
+            new[]{"RegentSkin","储君 · 晨光","角色外观","替换储君的外观。"},
+            new[]{"SampleLib","共享组件库","前置库","为其他模组提供公共组件。"}
+        };
+        for(int i=0;i<data.Length;i++){
+            var row=data[i];string id=row[0];
+            p.Kinds[id]=row[2];if(i<2)p.stars[id]=true;
+            Data.Write(Path.Combine(mods,id+".json"+(i==3||i==6?".off":"")),
+                new{id=id,name=row[1],description=row[3],author="Spire Atlas Demo",version="1.2.0",has_dll=true});
+        }
+        p.Save(dir);new Manager(dir,false).CheckHome();
+    }
+    static void Fixture(string dir){
+        var p=new Prefs{Game=dir,Start="studio"};
         File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
         var mods=Directory.CreateDirectory(Path.Combine(dir,"mods")).FullName;
         p.categories.Add("角色外观",new List<string>{"储君","铁甲战士"});

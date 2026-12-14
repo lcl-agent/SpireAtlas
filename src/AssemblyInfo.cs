@@ -1,6 +1,14 @@
 using System.Reflection;
-[assembly: AssemblyTitle("尖塔 · 杀戮尖塔 2 模组管理器")]
-[assembly: AssemblyProduct("Spire Manager")]
-[assembly: AssemblyDescription("本地模组与 Steam 创意工坊搭配管理")]
-[assembly: AssemblyVersion("6.7.1.0")]
-[assembly: AssemblyFileVersion("6.7.1.0")]
+[assembly: AssemblyTitle(Spire.Product.Title)]
+[assembly: AssemblyProduct(Spire.Product.Name)]
+[assembly: AssemblyDescription("管理本地和 Steam 创意工坊模组，支持预设切换、依赖检查和操作回滚。")]
+[assembly: AssemblyVersion(Spire.Product.Version+".0")]
+[assembly: AssemblyFileVersion(Spire.Product.Version+".0")]
+
+namespace Spire {
+internal static class Product {
+    public const string Name="尖塔万象";
+    public const string Title=Name+" · 杀戮尖塔 2 模组管理器";
+    public const string Version="6.7.2";
+}
+}

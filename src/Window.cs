@@ -126,7 +126,7 @@ public partial class Manager {
     void Navigation(){
         Stack("Nav").Children.Clear();
         if(section.StartsWith("c:"))Txt("Title").Text=section.Substring(2).Replace("/","  /  ");
-        NavItem("角色搭配","studio","\uE790");NavItem("模组库","all","\uE80A");NavItem("我的收藏","star","\uE734");
+        NavItem("模组库","all","\uE80A");NavItem("我的收藏","star","\uE734");NavItem("角色搭配","studio","\uE790");
         NavItem("待应用","dirty","\uE823");NavItem("需要处理","issue","\uE7BA");
         if(UpdateCount>0||section=="updates")NavItem("工坊更新","updates","\uE895");
         if(section.StartsWith("w:"))NavItem("工坊项目",section,"\uE8B7");
@@ -375,6 +375,10 @@ public partial class Manager {
         useGameData=native;readOnly=inspectOnly;
         home=dir;p=Prefs.Load(home);LoadLooks();LoadCovers();
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Main.xaml"))win=(Window)XamlReader.Load(stream);
+        win.Title=Product.Title+" "+Product.Version;
+        Txt("ProductName").Text=Product.Name;
+        Txt("ProductCaption").Text="模组管理器  ·  "+Product.Version;
+        Txt("ProductName").ToolTip=win.Title;
         rows=Find<ListBox>("Rows");query=Find<TextBox>("Query");
         win.Width=Math.Max(960,Math.Min(p.Width,SystemParameters.WorkArea.Width-24));
         win.Height=Math.Max(580,Math.Min(p.Height,SystemParameters.WorkArea.Height-24));
@@ -386,7 +390,7 @@ public partial class Manager {
     [STAThread] public static void Main(){
         bool alone;
         using(var mutex=new Mutex(true,"Local\\SpireModManager6",out alone)){
-            if(!alone){MessageBox.Show("模组管理器已经打开。");return;}
+            if(!alone){MessageBox.Show(Product.Name+"已经打开。",Product.Title);return;}
             try{
                 var app=new Application();
                 var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"STS2-ModManager");
@@ -395,7 +399,7 @@ public partial class Manager {
                 app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true;mgr.ActionError(e.Exception);};
                 mgr.win.ContentRendered+=(s,e)=>{if(File.Exists(mgr.tx.Pending))mgr.Review();};
                 app.Run(mgr.win);
-            }catch(Exception e){MessageBox.Show(e.ToString(),"启动失败");}
+            }catch(Exception e){MessageBox.Show(e.ToString(),Product.Name+"启动失败");}
         }
     }
 }

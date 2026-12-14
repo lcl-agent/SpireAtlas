@@ -81,7 +81,7 @@ public class Prefs {
     public double Width=1320,Height=840;
     public bool Max;
     public int WorkshopGuard; // 0 manual, 1 identical re-downloads, 2 also verified upgrades
-    public string Start="studio";
+    public string Start="all";
     public Dictionary<string,bool> Body=new Dictionary<string,bool>();
     // Snapshot only the old fallback hints on first migration. Moving a group
     // later must never add/remove an appearance or change an assigned hero.

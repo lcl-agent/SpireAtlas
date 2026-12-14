@@ -28,6 +28,6 @@ jobs:
           Get-FileHash .\SpireManager.exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: SpireWardrobe-Windows
+          name: SpireAtlas-Windows
           path: SpireManager.exe
           if-no-files-found: error
