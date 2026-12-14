@@ -19,7 +19,7 @@ public partial class Manager {
         var disk=old.ToLookup(m=>m.File,StringComparer.OrdinalIgnoreCase);
         foreach(var m in fresh.All){
             var prev=disk[m.File].FirstOrDefault();
-            if(prev==null||prev.Hash!=m.Hash||prev.Pair!=m.Pair||
+            if(prev==null||prev.Hash!=m.Hash||prev.Pair!=m.Pair||prev.NativeState!=m.NativeState||prev.Account!=m.Account||
                (prev.Previous==null?"":prev.Previous.Hash)!=(m.Previous==null?"":m.Previous.Hash))
                 changed.Add(m.Name);
         }

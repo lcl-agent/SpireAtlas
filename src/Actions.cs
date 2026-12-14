@@ -99,7 +99,7 @@ public partial class Manager {
     }
     static string UpdateNote(Mod m){
         string source=m.Previous.Hash==m.Hash?"两份清单内容相同":m.Previous.Version+" → "+m.Version;
-        return "工坊更新 · "+source+"。\n磁盘上已启用，整理后"+(m.On?"保持启用":"恢复停用")+"。可用列表开关调整。";
+        return "工坊更新 · "+source+"。\n"+(m.Original?"当前已启用":"游戏内已停用")+"，整理后"+(m.On?"启用":"停用")+"。可用列表开关调整。";
     }
     string Preview(List<Mod> scope=null){
         var targets=scope??ToApply;
@@ -161,7 +161,8 @@ public partial class Manager {
         string title=updates>0&&updates==pending.Count?"整理 "+updates+" 项工坊更新":"应用 "+pending.Count+" 项更改";
         string hint=updates==0?"":"检测到 "+updates+" 组重复清单。保留工坊写入的清单，将旧 .off 归档为备份。默认沿用上次开关，没有记录时按旧 .off 建议停用。取消后可在列表调整。\n\n";
         if(held.Count>0)hint="以下 "+held.Count+" 项手动更改不会写入，仍保留在「待应用」。\n"+string.Join("\n",held.Select(m=>"  ·  "+m.Name+"    保持"+(m.Original?"启用":"停用")))+"\n\n"+hint;
-        if(!Confirm(title,hint+Preview(pending)+(report==""?"":"\n\n请先核对以下提醒\n"+report)+"\n\n仅改清单文件名，可用「撤回上次」恢复。","确认应用"))return false;
+        string method=changes.Any(x=>x.NativeId!=null)?"工坊项目优先使用游戏开关，保留原清单。其他项仍按清单改名。":"仅改清单文件名。";
+        if(!Confirm(title,hint+Preview(pending)+(report==""?"":"\n\n请先核对以下提醒\n"+report)+"\n\n"+method+"可用「撤回上次」恢复。","确认应用"))return false;
         if(!Rescan(true))return false;
         tx.Commit(changes);
         foreach(var m in pending)p.Applied[m.Key]=m.On;
@@ -178,6 +179,7 @@ public partial class Manager {
         return true;
     }
     static string RevertLine(Change c){
+        if(c.NativeId!=null)return (c.EnabledAfter?"＋  启用    ":"－  停用    ")+c.Name+"  ·  "+(c.SwitchOnly?"游戏开关":c.To.EndsWith(".off")?"恢复旧清单方式":"保留原清单");
         if(Path.GetFileName(c.To).Contains(".off.bak-"))return "归档旧清单    "+c.Name;
         if(Path.GetFileName(c.From).Contains(".off.bak-"))return "恢复归档清单    "+c.Name;
         return (c.To.EndsWith(".off",StringComparison.OrdinalIgnoreCase)?"－  停用    ":"＋  启用    ")+c.Name;
@@ -192,6 +194,12 @@ public partial class Manager {
             Data.RequireClosed();
             if(pause)SetGuard(0);
             tx.Commit(list);foreach(var step in list){
+                if(step.NativeId!=null){
+                    string manifest=step.To.EndsWith(".off")?step.From:step.To;
+                    bool restorePair=list.Any(x=>Data.Same(x.To,manifest+".off")&&x.From.Contains(".off.bak-"));
+                    p.Applied[manifest]=!restorePair&&step.EnabledAfter;
+                    continue;
+                }
                 if(Path.GetFileName(step.From).Contains(".off.bak-")||Path.GetFileName(step.To).Contains(".off.bak-"))continue;
                 string key=step.To.EndsWith(".off",StringComparison.OrdinalIgnoreCase)?step.From:step.To;
                 if(list.Any(x=>x.To.StartsWith(key+".off.bak-",StringComparison.OrdinalIgnoreCase)))p.Applied[key]=false;
@@ -271,7 +279,7 @@ public partial class Manager {
             if(dlg.ShowDialog(win)==true)File.WriteAllLines(dlg.FileName,new[]{"磁盘\t计划\t名称\tID\t版本\t来源\t分组\t套装\t备注"}.Concat(All.Select(m=>string.Join("\t",m.Original?"开":"关",m.On?"开":"关",m.Name,m.Id,m.Version,m.Source+" "+m.Workshop,m.Category,m.Bundle,m.Note))),Encoding.UTF8);
         }else if(a=="打开数据目录")Open(home);
         else if(a=="查看操作日志"){var log=Path.Combine(home,"operations.log");if(File.Exists(log))Open(log);else Info("操作日志","暂无文件操作记录。");}
-        else Info(Product.Name+"  "+Product.Version,"鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新并保留可匹配的开关。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n开关反映清单状态。可在「设置与工具」开启工坊保护。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
+        else Info(Product.Name+"  "+Product.Version,"鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新并保留可匹配的开关。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n工坊模组优先使用游戏内开关，停用时保留原清单。可在「设置与工具」开启工坊保护。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
     }
 }
 }

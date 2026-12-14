@@ -9,7 +9,7 @@ namespace Spire {
 using Map=Dictionary<string,object>;
 
 // Keep the game's JSON intact. Only permute the original object spans in mod_list.
-internal sealed class NativeOrder {
+internal sealed partial class NativeOrder {
     internal sealed class Entry {
         internal string Id,Source,Raw;
         internal bool Enabled;
@@ -102,6 +102,7 @@ internal sealed class NativeOrder {
             if(!keys.Add(row.Key))throw Bad();
             doc.Saved.Add(row);end=cursor.pos;
         }
+        cursor.Peek();doc.listEnd=cursor.pos;
         cursor.Take(']');doc.gaps.Add(text.Substring(end));return doc;
     }
     internal byte[] Render(IList<Entry> rows){
@@ -126,9 +127,11 @@ internal sealed class NativeOrder {
         check();Safe(path);
         byte[] bytes=Render(rows);
         if(!Parse(path,bytes).Saved.Select(x=>x.Raw).SequenceEqual(rows.Select(x=>x.Raw)))throw Bad();
+        Replace(bytes,Backup(home),check);
+    }
+    void Replace(byte[] bytes,string backup,Action check){
         if(bytes.SequenceEqual(original))return;
         string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-        string backup=Backup(home);
         if(File.Exists(backup)&&Data.Link(backup))throw new IOException("备份路径异常。");
         try{
             using(var f=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){

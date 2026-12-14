@@ -523,6 +523,7 @@ public static class Checks {
         var dir=Path.Combine(Path.GetTempPath(),"spire-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
         try {
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            NativeSwitches(Directory.CreateDirectory(Path.Combine(dir,"switches")).FullName);
             TestOrder(Directory.CreateDirectory(Path.Combine(dir,"order")).FullName);
             LibraryFixture(Directory.CreateDirectory(Path.Combine(dir,"library")).FullName);
             string fixture=Path.Combine(dir,"fixture");
@@ -657,6 +658,77 @@ public static class Checks {
         }
         p.cats["RegentFX"]="特效动画";p.cats["IroncladGlass"]="角色外观/铁甲战士";
         p.stars["Common"]=true;p.Save(dir);
+    }
+    static void NativeSwitches(string dir){
+        var p=new Prefs{Game=dir,Workshop=Directory.CreateDirectory(Path.Combine(dir,"workshop")).FullName};
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        string steam=Directory.CreateDirectory(Path.Combine(dir,"accounts")).FullName;
+        var settings=Path.Combine(Directory.CreateDirectory(Path.Combine(steam,"one")).FullName,"settings.save");
+        var folder=Directory.CreateDirectory(Path.Combine(p.Workshop,"1234")).FullName;
+        string raw="{\"volume\":0.15,\"mod_settings\":{\"mods_enabled\":true,\"mod_list\":[{\"id\":\"A\",\"source\":\"mods_directory\",\"is_enabled\":true}]}}";
+        File.WriteAllText(settings,raw);
+        var files=new[]{"A","B","C","D"}.Select(id=>Path.Combine(folder,id+".json")).ToArray();
+        foreach(var f in files){File.WriteAllText(f+".off",Manifest(Path.GetFileNameWithoutExtension(f)));p.Applied[f]=false;}
+        var tx=new Transactions(dir,p,steam);
+        Func<Catalog> scan=()=>{
+            var lib=Catalog.Load(p,false);lib.ReadNative(steam);
+            foreach(var m in lib.All)m.Decorate(p);
+            lib.Check();return lib;
+        };
+        var changes=scan().All.Select(Change.Preserve).ToList();
+        tx.Commit(changes);
+        var cat=scan();
+        Test(cat.All.Count==4&&cat.All.All(m=>m.Native&&!m.On&&!m.NeedsApply&&!m.Drift&&!m.Issues.Any()&&File.Exists(m.Key)),"native migration keeps four workshop files disabled");
+        var doc=NativeOrder.Read(settings);
+        Test(doc.Saved.Count==5&&doc.Saved.First().Enabled&&doc.Saved.Skip(1).All(x=>!x.Enabled),"preserve local source with same ID");
+        Action undo=()=>tx.Commit(tx.Read(tx.Last).AsEnumerable().Reverse().Select(x=>x.Reverse()).ToList());
+        undo();
+        Test(File.ReadAllText(settings)==raw&&files.All(f=>File.Exists(f+".off")),"undo workshop migration");
+        undo();
+        foreach(var f in files)File.WriteAllText(f,Manifest(Path.GetFileNameWithoutExtension(f)));
+        Test(scan().All.All(m=>!m.On&&!m.NeedsApply&&!m.Pair),"Steam rewrites four manifests without reminders");
+        var b=scan().All.Single(m=>m.Id=="B");b.On=true;
+        tx.Commit(Change.Plan(b).ToList());
+        Test(scan().All.Single(m=>m.On).Id=="B"&&files.All(File.Exists),"native switches independent");
+        File.WriteAllText(settings,File.ReadAllText(settings).Replace("0.15","0.25"));
+        undo();
+        Test(File.ReadAllText(settings).Contains("0.25")&&!scan().All.Any(m=>m.On),"switch undo retains other settings");
+        var stale=Change.Plan(b).ToList();
+        File.Copy(tx.Last,tx.Pending);
+        tx.Recover();
+        Test(scan().All.Single(m=>m.On).Id=="B","recover interrupted native operation");
+        bool refused=false;
+        try{tx.Commit(stale);}catch(IOException){refused=true;}
+        Test(refused&&!File.Exists(tx.Pending)&&scan().All.Single(m=>m.On).Id=="B","stale native plan refused");
+        // A failed local rename must also roll back a native write in the same batch.
+        var local=Path.Combine(Directory.CreateDirectory(Path.Combine(dir,"mods")).FullName,"local.json");
+        File.WriteAllText(local,Manifest("Local"));
+        var mixed=scan().All.Where(m=>m.Id=="Local"||m.Id=="C").ToList();
+        foreach(var mod in mixed)mod.On=!mod.Original;
+        using(var locked=new FileStream(local,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            try{tx.Commit(mixed.SelectMany(Change.Plan).ToList());}catch(IOException){}
+            Test(File.Exists(local)&&!scan().All.Single(m=>m.Id=="C").On&&!File.Exists(tx.Pending),"mixed file and game setting rollback");
+        }
+        var d=files[3];
+        File.Copy(d,d+".off");
+        var pair=scan().All.Single(m=>m.Id=="D");
+        tx.Commit(Change.Plan(pair).ToList(),true);
+        Test(File.Exists(d)&&!File.Exists(d+".off")&&!scan().All.Single(m=>m.Id=="D").On,"archive duplicate while already disabled");
+        File.WriteAllText(settings,raw);
+        File.Copy(d,d+".off");
+        pair=scan().All.Single(m=>m.Id=="D");
+        tx.Commit(Change.Plan(pair).ToList(),true);
+        Test(File.Exists(d)&&!File.Exists(d+".off")&&!scan().All.Single(m=>m.Id=="D").On,"redownload preserved with native off");
+        tx.Commit(tx.Read(tx.GuardLast).AsEnumerable().Reverse().Select(c=>c.Reverse()).ToList(),true);
+        Test(File.Exists(d+".off")&&File.ReadAllText(settings)==raw,"guard undo restores both originals");
+        File.WriteAllText(settings,"{\"mod_settings\":{\"mod_list\":[]}}");
+        b=scan().All.Single(m=>m.Id=="B");b.On=false;
+        tx.Commit(Change.Plan(b).ToList());
+        Test(NativeOrder.Read(settings).Saved.Single().Id=="B"&&!scan().All.Single(m=>m.Id=="B").On,"first native switch in empty list");
+        var second=Directory.CreateDirectory(Path.Combine(steam,"two")).FullName;
+        File.Copy(settings,Path.Combine(second,"settings.save"));
+        refused=false;try{undo();}catch(IOException){refused=true;}
+        Test(refused&&!File.Exists(tx.Pending)&&!NativeOrder.Read(settings).Saved.Single().Enabled,"multiple accounts never guessed on undo");
     }
     static void Updates(string dir){
         var p=new Prefs{Game=dir,Workshop=Directory.CreateDirectory(Path.Combine(dir,"workshop")).FullName};

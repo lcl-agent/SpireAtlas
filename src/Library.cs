@@ -127,6 +127,10 @@ public class Need { public string Id,Min; }
 public class Mod {
     public string File,Id,Name,Version,Author,Description,Workshop,MinGame,Hash;
     public bool Original,On,NativeOff,Pair,Drift;
+    public string Account;
+    public bool? NativeState;
+    public bool FileOff {get{return File!=null&&File.EndsWith(".off",StringComparison.OrdinalIgnoreCase);}}
+    public bool Native {get{return Account!=null&&!FileOff;}}
     public List<Need> Needs=new List<Need>();
     public List<string> Issues=new List<string>();
     public string Category,Bundle,Note;
@@ -137,7 +141,7 @@ public class Mod {
     public bool Dirty {get{return Baseline!=On;}}
     public bool NeedsApply {get{return Dirty||Previous!=null;}}
     public string Source {get{return Workshop==""?"本地":"创意工坊";}}
-    public string Key {get{return Original?File:File.Substring(0,File.Length-4);}}
+    public string Key {get{return FileOff?File.Substring(0,File.Length-4):File;}}
     public void Decorate(Prefs p) {
         Category=p.Get(p.cats,Id); Bundle=p.Get(p.bundles,Id); Note=p.Get(p.notes,Id);
         Drift=Previous==null&&p.Applied.ContainsKey(Key)&&p.Applied[Key]!=Original;
@@ -183,7 +187,7 @@ public class Catalog {
             if(m.Pair)m.Issues.Add("同一目录有启用和停用两份清单，请核对版本");
             if(!m.On)continue;
             if(Enabled(m.Id).Count()>1)m.Issues.Add("多份同 ID 模组同时启用");
-            if(m.NativeOff)m.Issues.Add("游戏设置内已停用，请在游戏中核对");
+            if(m.NativeOff&&m.Account==null)m.Issues.Add("游戏设置内已停用，请在游戏中核对");
             if(Older(GameVersion,m.MinGame))m.Issues.Add("需要游戏版本 ≥ "+m.MinGame);
             foreach(var n in m.Needs) {
                 var parent=Enabled(n.Id).FirstOrDefault();
@@ -244,13 +248,23 @@ public class Catalog {
             if(!Directory.Exists(steam))return;
             var files=Directory.GetDirectories(steam).Select(d=>Path.Combine(d,"settings.save")).Where(File.Exists).ToList();
             if(files.Count!=1)return;
-            var root=Data.Read(files[0]);
-            if(!root.ContainsKey("mod_settings"))return;
-            var settings=(Map)root["mod_settings"];
-            NativeDisabled=settings.ContainsKey("mods_enabled") && false.Equals(settings["mods_enabled"]);
-            if(settings.ContainsKey("mod_list")) foreach(Map item in (System.Collections.IList)settings["mod_list"]) {
-                if(!item.ContainsKey("is_enabled")||!false.Equals(item["is_enabled"]))continue;
-                foreach(var m in All.Where(x=>Data.Same(item.Str("id"),x.Id)&&item.Str("source")==(x.Workshop==""?"mods_directory":"steam_workshop")))m.NativeOff=true;
+            var doc=NativeOrder.Read(files[0]);
+            NativeDisabled=!doc.Enabled;
+            var rows=doc.Saved.ToDictionary(x=>x.Key,StringComparer.OrdinalIgnoreCase);
+            var groups=All.Where(m=>m.Workshop!="").ToLookup(m=>m.Id,StringComparer.OrdinalIgnoreCase);
+            string account=doc.Account;
+            foreach(var m in All){
+                NativeOrder.Entry row;
+                rows.TryGetValue((m.Workshop==""?"mods_directory/":"steam_workshop/")+m.Id,out row);
+                m.NativeOff=row!=null&&!row.Enabled;
+                if(!Regex.IsMatch(m.Workshop,@"^[0-9]+$")||m.Pair||groups[m.Id].Count()!=1||
+                   (row!=null&&(row.Id!=m.Id||row.Source!="steam_workshop")))continue;
+                m.Account=account;
+                m.NativeState=row==null?(bool?)null:row.Enabled;
+                if(m.Native){
+                    m.Original=!m.NativeOff;
+                    m.On=m.Baseline;
+                }
             }
         } catch(Exception e){Errors.Add("游戏内开关读取失败 · "+e.Message);}
     }
@@ -266,7 +280,7 @@ public class Catalog {
         if(Directory.Exists(p.Workshop))c.Scan(p.Workshop,p.Workshop,true);
         else if(!String.IsNullOrEmpty(p.Workshop)) c.Errors.Add("未找到工坊目录 · "+p.Workshop);
         c.WorkshopUpdates(p);
-        if(native)c.ReadNative(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"SlayTheSpire2\steam"));
+        if(native)c.ReadNative(NativeOrder.SteamRoot);
         foreach(var m in c.All)m.Decorate(p);
         c.Check();return c;
     }

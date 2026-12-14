@@ -42,6 +42,21 @@ public partial class Manager {
                 pair.Children.Add(act);
             }
             box.Children.Add(pair);
+            var legacy=members.Where(m=>m.FileOff&&m.Account!=null&&!m.On).ToList();
+            if(legacy.Count>0&&!ToApply.Any()&&cat.Errors.Count==0&&!readOnly){
+                ActionButton(box,"保留原文件并继续停用  ·  "+legacy.Count,()=>{
+                    if(!Rescan(true)||ToApply.Any()||cat.Errors.Count>0)return;
+                    if(!Confirm("改用游戏内开关",string.Join("\n",legacy.Select(m=>m.Name))+
+                        "\n\n先在游戏设置中停用以上组件，再恢复工坊要求的原文件名，避免 Steam 反复补回。可撤回。","保持停用"))return;
+                    if(!Rescan(true)||ToApply.Any()||cat.Errors.Count>0)return;
+                    tx.Commit(legacy.Select(Change.Preserve).ToList());
+                    foreach(var m in legacy)p.Applied[m.Key]=false;
+                    Reload();Save();Navigate("w:"+id);
+                    Draw("已保留工坊原文件  ·  "+legacy.Count+" 项继续停用");
+                });
+            }else if(members.Any(m=>m.Native)){
+                box.Children.Add(Wrap("游戏开关控制的组件停用时保留工坊原文件。",Muted,12));
+            }
         }
         Divider(box);
     }
