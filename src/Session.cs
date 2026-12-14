@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Text.RegularExpressions;
 namespace Spire {
 public class Session {
+    public readonly List<string> Order=new List<string>();
     public HashSet<string> Ids=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     public int Total=-1,MenuMs,InvalidTasks,ShutdownMessages,OtherErrors,SkippedOptimizations;
     public string Time="",Problem="";
@@ -26,7 +27,10 @@ public class Session {
             var request=Request.Match(line);
             if(request.Success)WorkshopRequests[request.Groups[2].Value]=request.Groups[1].Value;
             var mod=Init.Match(line);
-            if(mod.Success&&!Ids.Add(mod.Groups[1].Value))Duplicate=true;
+            if(mod.Success){
+                string id=mod.Groups[1].Value;
+                if(Ids.Add(id))Order.Add(id);else Duplicate=true;
+            }
             var count=Summary.Match(line);
             if(count.Success){
                 int n;if(Total!=-1||!int.TryParse(count.Groups[1].Value,out n))Duplicate=true;

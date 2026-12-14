@@ -110,9 +110,10 @@ public partial class Manager {
             var i=Icon(glyph,active?Gold:"#909EB1",sub?9:15);i.Width=sub?15:20;DockIn(dock,i,Dock.Left);
         }
         var count=key.StartsWith("h:")?ForHero(key.Substring(2)).Count:All.Count(x=>Match(x,key));
-        if(key!="logs")DockIn(dock,Label(key=="studio"?Heroes.Length.ToString():count.ToString(),active?Gold:"#95A2B4",12),Dock.Right);
+        if(key=="order")DockIn(dock,Icon("\uE76C",Muted,10),Dock.Right,3);
+        else if(key!="logs")DockIn(dock,Label(key=="studio"?Heroes.Length.ToString():count.ToString(),active?Gold:"#95A2B4",12),Dock.Right);
         var text=Label(title,fg,13,active);text.Margin=new Thickness(8,0,4,0);DockIn(dock,text,Dock.Left);
-        var b=ButtonOf(dock,()=>Navigate(key),active?"NavCurrent":"NavEntry");b.Padding=new Thickness(sub?32:11,0,11,0);
+        var b=ButtonOf(dock,()=>{if(key=="order")ShowOrder();else Navigate(key);},active?"NavCurrent":"NavEntry");b.Padding=new Thickness(sub?32:11,0,11,0);
         b.Height=sub?31:36;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         if(key.StartsWith("c:")||key.StartsWith("b:")) {
             b.ToolTip="右键管理 · 可将模组拖到这里";
@@ -130,7 +131,7 @@ public partial class Manager {
         NavItem("待应用","dirty","\uE823");NavItem("需要处理","issue","\uE7BA");
         if(UpdateCount>0||section=="updates")NavItem("工坊更新","updates","\uE895");
         if(section.StartsWith("w:"))NavItem("工坊项目",section,"\uE8B7");
-        NavItem("运行日志","logs","\uE9D5");
+        NavItem("加载顺序","order","\uE8CB");NavItem("运行日志","logs","\uE9D5");
         FacetMenu();
         if(p.bundles.Values.Any(x=>!String.IsNullOrWhiteSpace(x)))Heading("套装");foreach(string b in p.bundles.Values.Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x))NavItem(b,"b:"+b,"\uE8F1");
     }

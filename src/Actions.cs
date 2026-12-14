@@ -10,8 +10,8 @@ using System.Text;
 using Microsoft.Win32;
 namespace Spire {
 public partial class Manager {
-    string Dialog(string title,string body,IEnumerable<string> choices,string accept,TextBox field=null) {
-        var d=new Window{Owner=win,Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+    string Dialog(string title,string body,IEnumerable<string> choices,string accept,TextBox field=null,Window owner=null) {
+        var d=new Window{Owner=owner??win,Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=490,SizeToContent=SizeToContent.Height,ShowInTaskbar=false,Background=Ink("#1C222C"),Foreground=Ink(Light),FontFamily=win.FontFamily,FontSize=13};
         WindowChrome.SetWindowChrome(d,new WindowChrome{CaptionHeight=42,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0)});
         foreach(object key in win.Resources.Keys)d.Resources[key]=win.Resources[key];

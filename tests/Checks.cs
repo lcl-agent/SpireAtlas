@@ -11,6 +11,9 @@ using System.Collections.Generic;
 namespace Spire {
 public partial class Manager {
     void Shot(string name,int w,int h){
+        ShotWindow(win,name,w,h);
+    }
+    static void ShotWindow(Window win,string name,int w,int h){
         win.Width=w;win.Height=h;win.UpdateLayout();
         var content=(FrameworkElement)win.Content;
         content.Measure(new Size(w,h));content.Arrange(new Rect(0,0,w,h));content.UpdateLayout();
@@ -18,10 +21,39 @@ public partial class Manager {
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
         using(var file=File.Create(Path.Combine("tests",name+".png")))encoder.Save(file);
     }
+    void OrderDemo(bool live){
+        if(!live){
+            var folder=Directory.CreateDirectory(Path.Combine(SteamSettings,"demo")).FullName;
+            var mods=All.OrderByDescending(x=>x.Star).ThenBy(x=>x.Name).ToList();
+            Data.Write(Path.Combine(folder,"settings.save"),new{mod_settings=new{mods_enabled=true,
+                mod_list=mods.Select(x=>new{id=x.Id,is_enabled=true,source="mods_directory"}).ToArray()}});
+            File.WriteAllLines(LogFile,mods.Select(x=>"[INFO] Finished mod initialization for '"+x.Name+"' ("+x.Id+").")
+                .Concat(new[]{"[INFO]  --- RUNNING MODDED! --- Loaded "+mods.Count+" mods"}));
+        }
+        var editor=new OrderEditor(this);var w=editor.Window;
+        w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-21000;w.Top=-21000;w.Show();
+        var plan=editor.plan;
+        if(live){
+            Console.WriteLine("Native order {0}, log {1}, aligned {2}, conflicts {3}, unlisted {4}",plan.Rows.Count,plan.Actual.Count,
+                plan.Rows.Count(r=>plan.Actual.ContainsKey(r.Id)&&plan.Actual[r.Id]==r.Slot+1),plan.Conflicts().Count,plan.Unlisted.Count);
+            ShotWindow(w,"local-order",950,710);
+        }else{
+            Checks.Test(plan.Rows.Count==All.Count&&plan.Actual[plan.Rows[0].Id]==1,"native order and actual log rank");
+            Checks.Test(OrderEditor.Destination(1,4)==3&&OrderEditor.Destination(4,1)==1&&OrderEditor.Destination(2,3)==2,"drag insertion index both ways");
+            editor.Start(plan.Rows[0],new Point(40,12));editor.Mark(new Point(50,213));editor.Finish(true);
+            Checks.Test(plan.Changed==4&&plan.Rows[3].Slot==0&&Dirty.Count==0,"editor stages order independently");
+            ShotWindow(w,"order",950,710);ShotWindow(w,"order-small",740,450);
+            editor.Change(()=>plan.Step(true));
+            editor.Start(plan.Rows[0],new Point(40,12));editor.Mark(new Point(-10,113));editor.Finish(true);
+            Checks.Test(plan.Changed==0,"drop outside list does not move a row");
+        }
+        w.Close();
+    }
     public void Smoke(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
         Console.WriteLine("Local scan: {0} manifests, {1} planned on, {2} scan errors",All.Count,All.Count(x=>x.On),cat.Errors.Count);
         Console.WriteLine(string.Join(" | ",All.GroupBy(Purpose).Select(g=>g.Key+" "+g.Count())));
+        if(Directory.Exists(SteamSettings)&&Directory.GetDirectories(SteamSettings).Count(d=>File.Exists(Path.Combine(d,"settings.save")))==1)OrderDemo(true);
         Navigate("studio");Shot("local-home",1320,840);
         var firstStar=All.Where(m=>m.Star&&m.On&&!m.NeedsApply).OrderByDescending(m=>m.Workshop!=""&&Purpose(m)=="便捷工具").FirstOrDefault();
         if(firstStar!=null)MenuShot(ModMenu(new List<Mod>{firstStar}),"local-menu");
@@ -421,6 +453,7 @@ public partial class Manager {
         Checks.Test(section=="all"&&Txt("Title").Text=="模组库"&&shown.Count==All.Count,"first run opens the full mod library");
         Checks.Test(win.Title==Product.Title+" "+Product.Version&&Txt("ProductName").Text==Product.Name&&
             Txt("ProductCaption").Text.Contains(Product.Version),"product identity matches the window and sidebar");
+        OrderDemo(false);
         Shot("library",1200,760);
         Shot("library-small",960,580);
         Checks.Test(Txt("ProductCaption").ActualHeight>0&&Txt("ProductCaption").DesiredSize.Width<=Find<ColumnDefinition>("NavWidth").ActualWidth-18,"compact sidebar shows product caption");
@@ -490,6 +523,7 @@ public static class Checks {
         var dir=Path.Combine(Path.GetTempPath(),"spire-test-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(dir);
         try {
             new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            TestOrder(Directory.CreateDirectory(Path.Combine(dir,"order")).FullName);
             LibraryFixture(Directory.CreateDirectory(Path.Combine(dir,"library")).FullName);
             string fixture=Path.Combine(dir,"fixture");
             Directory.CreateDirectory(fixture);Fixture(fixture);
@@ -527,6 +561,60 @@ public static class Checks {
                 .Replace("\"name\":\"Plain\"","\"name\":\"晨曦\",\"description\":\"静默猎手角色美化，替换战斗立绘\""));
         p.Save(dir);
         new Manager(dir,false).CheckRecognition();
+    }
+    static void TestOrder(string dir){
+        string account=Directory.CreateDirectory(Path.Combine(dir,"one")).FullName;
+        string file=Path.Combine(account,"settings.save");
+        string a="{\"id\":\"Core\",\"source\":\"mods_directory\",\"is_enabled\":true,\"other\":[{\"t\":\"}, \\\"\"}]}";
+        string b="{\"id\":\"More\",\"source\":\"steam_workshop\",\"is_enabled\":true}";
+        string c="{\"id\":\"Off\",\"source\":\"mods_directory\",\"is_enabled\":false}";
+        string head="{\"other\":{\"mod_list\":[]},\"mod_settings\":{\"mods_enabled\":true,\"mod_list\":[\n ",tail="\n ]},\"volume\":0.89340299812456789,\"键位\":\"保持原样\"}";
+        string original=head+a+",\r\n"+b+", "+c+tail;
+        var encoding=new System.Text.UTF8Encoding(true);
+        File.WriteAllText(file,original,encoding);
+        var bytes=File.ReadAllBytes(file);
+        Test(NativeOrder.Locate(dir)==file,"locate native settings");
+        var doc=NativeOrder.Read(file);
+        var core=new Mod{Id="Core",Name="Core",Original=true,Workshop=""};
+        var more=new Mod{Id="More",Name="More",Original=true,Workshop="1234"};
+        var unknown=new Mod{Id="New",Name="New",Original=true,Workshop=""};
+        more.Needs.Add(new Need{Id="Core"});
+        var plan=new OrderPlan(doc,new List<Mod>{core,more,unknown},new Session());
+        Test(plan.Rows[1].Match==more&&!plan.Rows[2].Enabled&&plan.Unlisted.Single()==unknown,"source matching and unlisted mods");
+        Test(doc.Render(plan.Rows).SequenceEqual(bytes),"roundtrip unknown fields BOM and spacing");
+        plan.Move(plan.Rows[1],0);
+        Test(plan.Changed==2&&plan.Conflicts().Count==1,"dependency inversion detected");
+        Test(plan.Fix()&&plan.Changed==0,"repair prerequisite first");
+        plan.Step(true);Test(plan.Changed==2,"undo order repair");
+        plan.Step(false);Test(plan.Changed==0,"redo order repair");
+        plan.Move(plan.Rows.Last(),0);
+        bool blocked=false;
+        try{doc.Save(dir,plan.Rows,()=>{throw new IOException("busy");});}catch(IOException){blocked=true;}
+        Test(blocked&&File.ReadAllBytes(file).SequenceEqual(bytes),"running game blocks writes");
+        File.AppendAllText(file," ");
+        blocked=false;try{doc.Save(dir,plan.Rows,()=>{});}catch(IOException){blocked=true;}
+        Test(blocked&&File.ReadAllText(file)==original+" ","concurrent changes not overwritten");
+        File.WriteAllBytes(file,bytes);
+        doc.Save(dir,plan.Rows,()=>{});
+        Test(File.ReadAllText(file)==head+c+",\r\n"+a+", "+b+tail&&File.ReadAllBytes(doc.Backup(dir)).SequenceEqual(bytes),"atomic reorder and exact backup");
+        var latest=NativeOrder.Read(file);var back=latest.Previous(dir);
+        latest.Save(dir,back,()=>{});
+        Test(File.ReadAllBytes(file).SequenceEqual(bytes),"restore original bytes");
+        File.WriteAllText(file,original.Replace("0.89340299812456789","0.4").Replace("false","true"));
+        latest=NativeOrder.Read(file);latest.Save(dir,latest.Previous(dir),()=>{});
+        Test(File.ReadAllText(file).Contains("0.4")&&NativeOrder.Read(file).Saved.All(x=>x.Enabled),"restore does not revert unrelated settings or switches");
+        core.Needs.Add(new Need{Id="More"});
+        var cycle=new OrderPlan(doc,new List<Mod>{core,more},new Session());
+        Test(!cycle.Fix()&&cycle.Changed==0,"cycle does not mutate plan");
+        File.WriteAllText(file,head+a+","+b+tail);
+        blocked=false;try{NativeOrder.Read(file).Previous(dir);}catch(IOException){blocked=true;}
+        Test(blocked,"backup set mismatch blocked");
+        File.WriteAllText(file,head+a+","+a+tail);
+        blocked=false;try{NativeOrder.Read(file);}catch(InvalidDataException){blocked=true;}
+        Test(blocked,"ambiguous order blocked");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(dir,"two")).FullName,"settings.save"),original);
+        blocked=false;try{NativeOrder.Locate(dir);}catch(IOException){blocked=true;}
+        Test(blocked,"multiple accounts never auto selected");
     }
     static void LibraryFixture(string dir){
         var p=new Prefs{Game=dir};
