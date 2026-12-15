@@ -51,7 +51,9 @@ internal sealed class LocalSource {
 }
 internal sealed class LocalRelease {
     internal string Tag="",Error="";
-    internal bool Limited;
+    internal bool Limited,Cached;
+    internal DateTime RetryAt;
+    internal string LastError="";
     internal DateTime Checked=DateTime.Now;
     internal bool Newer(Mod m){return Error==""&&ModVersion.Compare(Tag,m.Version)>0;}
     internal string Status(Mod m){
@@ -102,7 +104,13 @@ internal sealed class LocalRelease {
             if(ex.Status==WebExceptionStatus.SecureChannelFailure||ex.Status==WebExceptionStatus.TrustFailure)return new LocalRelease{Error="安全连接失败，请检查系统时间和证书"};
             if(ex.Status==WebExceptionStatus.Timeout)return new LocalRelease{Error="GitHub 响应超时"};
             if(ex.Status==WebExceptionStatus.NameResolutionFailure)return new LocalRelease{Error="无法解析 GitHub 地址"};
-            using(var r=ex.Response as HttpWebResponse)return Failure(r==null?0:(int)r.StatusCode);
+            using(var r=ex.Response as HttpWebResponse){
+                if(r!=null&&(int)r.StatusCode==403&&r.Headers["X-RateLimit-Remaining"]!="0"&&r.Headers["Retry-After"]==null)
+                    return new LocalRelease{Error="GitHub 拒绝访问，请核对来源"};
+                var failure=Failure(r==null?0:(int)r.StatusCode);
+                if(failure.Limited)failure.RetryAt=ReleaseCache.Retry(r.Headers,DateTime.UtcNow);
+                return failure;
+            }
         }catch(Exception){return new LocalRelease{Error="版本信息无法读取"};}
     }
 }
@@ -134,9 +142,16 @@ public partial class Manager {
     }
     async void CheckLocal(List<Mod> list,bool startup){
         if(localChecking||readOnly||closed)return;
+        LoadReleaseCache();
+        if(localRetry>DateTime.UtcNow){if(refreshLocal!=null)refreshLocal();return;}
         var repos=list.Where(m=>!AmbiguousLocal(m)).Select(m=>LocalSource.For(m,p))
-            .Where(x=>x!=null&&x.Repo!="").Select(x=>x.Repo).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if(repos.Count==0)return;
+            .Where(x=>x!=null&&x.Repo!="").Select(x=>x.Repo).Distinct(StringComparer.OrdinalIgnoreCase).Where(repo=>!UseRecent(repo,startup)).ToList();
+        if(repos.Count==0){
+            if(!startup&&refreshLocal!=null)refreshLocal();
+            if(startup&&LocalMods().Any(NewLocal)&&noticeAction==null&&UpdateCount==0&&!File.Exists(tx.Pending)&&!All.Any(m=>m.Drift))
+                ShowNotice("上次检查发现本地模组有新版","查看版本",()=>LocalUpdates());
+            return;
+        }
         localChecking=true;
         try{
             if(refreshLocal!=null)refreshLocal();
@@ -148,14 +163,19 @@ public partial class Manager {
                 if(localProgress!=null)localProgress(index,repos.Count);
                 var result=await Task.Run(()=>LocalRelease.Check(repo));
                 if(closed)return;
-                localResults[repo]=result;
+                LocalRelease old;
+                if(result.Error!=""&&localResults.TryGetValue(repo,out old)&&old.Error==""){
+                    old.Cached=true;old.LastError=result.Error;
+                }else localResults[repo]=result;
+                releaseCache.Remember(repo,result);
                 if(result.Limited){
-                    foreach(string pending in repos.SkipWhile(x=>x!=repo).Skip(1))
-                        localResults[pending]=new LocalRelease{Error="访问受限，本次未检查"};
+                    localRetry=result.RetryAt;
+                    releaseCache.RetryTicks=localRetry.Ticks;
                     break;
                 }
             }
         }finally{
+            releaseCache.Save(home);
             localChecking=false;
             if(!closed){
                 if(refreshLocal!=null)refreshLocal();
@@ -191,6 +211,7 @@ public partial class Manager {
         }
     }
     Window LocalWindow(Mod only){
+        LoadReleaseCache();
         var dialog=new Window{Owner=win,Title="本地模组更新",Width=636,Height=Math.Min(602,SystemParameters.WorkArea.Height-28),
             WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Ink("#171C24"),Foreground=Ink(Light),FontFamily=win.FontFamily,FontSize=13};
@@ -224,7 +245,8 @@ public partial class Manager {
 
         refreshLocal=()=>{
             box.Children.Clear();
-            int updates=0,bound=0,failed=0;
+            int updates=0,bound=0,failed=0,known=0;
+            bool limited=localRetry>DateTime.UtcNow;
             foreach(var m in entries.OrderByDescending(NewLocal)){
                 bool blocked=AmbiguousLocal(m);
                 var source=blocked?null:LocalSource.For(m,p);
@@ -232,17 +254,19 @@ public partial class Manager {
                 bool newer=release!=null&&release.Newer(m);
                 if(source!=null&&source.Repo!="")bound++;
                 if(newer)updates++;
-                if(release!=null&&release.Error!="")failed++;
+                if(release!=null&&(release.Error!=""||release.LastError!=""))failed++;
+                if(release!=null&&release.Error==""&&ModVersion.Compare(release.Tag,m.Version).HasValue)known++;
                 var item=new StackPanel();
                 var head=new DockPanel();
                 string status=blocked?"请先核对重复 ID 或双清单":source==null?"待设置来源":source.Repo==""?"手动查看":
-                    release==null?"尚未检查":release.Status(m);
+                    release==null?(limited?"等待额度恢复":"尚未检查"):release.Limited?"本次未查到版本":release.Status(m);
                 var state=Label(status,newer?Gold:release!=null&&release.Error!=""?Warn:release!=null&&ModVersion.Compare(release.Tag,m.Version)==0?Green:Muted,12,true);
                 state.MaxWidth=235;state.ToolTip=status;DockIn(head,state,Dock.Right);
                 var name=Label(m.Name,Light,14,true);name.ToolTip=m.Name+"  ·  "+m.Id;head.Children.Add(name);
                 item.Children.Add(head);
                 item.Children.Add(Wrap("本地 "+m.Version+"   ·   "+(m.On?"计划启用":"计划停用")+
-                    (release==null?"":"   ·   "+release.Checked.ToString("HH:mm")+" 检查"),Muted,12));
+                    (release==null?"":"   ·   "+(release.Cached?"上次成功 ":"")+release.Checked.ToString("MM-dd HH:mm")),Muted,12));
+                if(release!=null&&release.LastError!="")item.Children.Add(Wrap(release.LastError+"，保留上次结果。",Warn,12));
                 if(!blocked){
                     var links=new DockPanel{Margin=new Thickness(0,5,0,0)};
                     var edit=ButtonOf(source==null?"设置来源":"更改来源",()=>ChangeLocalSource(dialog,m,source),null);
@@ -262,16 +286,22 @@ public partial class Manager {
                 box.Children.Add(new Border{Child=item,Padding=new Thickness(15,13,13,12),Background=Ink("#212834"),CornerRadius=new CornerRadius(8),Margin=new Thickness(0,0,6,9)});
             }
             if(entries.Count==0)box.Children.Add(Wrap("没有找到本地模组。创意工坊订阅由 Steam 更新。"));
-            stats.Text="本地 "+entries.Count+"    ·    可检查 "+bound+"    ·    有新版 "+updates+(failed==0?"":"    ·    未成功 "+failed);
+            stats.Text="本地 "+entries.Count+"    ·    已知版本 "+known+" / "+bound+(known>0?"    ·    有新版 "+updates:"")+
+                (limited?"\nGitHub 暂时限流，请在 "+localRetry.ToLocalTime().ToString("HH:mm:ss")+" 后重试。可先打开发布页。":
+                failed>0?"    ·    未成功 "+failed:bound>0&&known==bound?"    ·    1 分钟内复用结果":"");
+            stats.Foreground=Ink(limited?Warn:Light);
             auto.Content=p.CheckLocalMods?"启动时检查全部  ·  已开启":"启动时检查全部  ·  已关闭";
             auto.IsEnabled=!readOnly;
             check.Content=localChecking?"正在检查…":only==null?"检查全部":"检查更新";
-            check.IsEnabled=!readOnly&&!localChecking&&bound>0;
+            check.IsEnabled=!limited&&!readOnly&&!localChecking&&bound>0;
         };
+        var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
+        timer.Tick+=(s,e)=>{if(localRetry!=DateTime.MinValue&&localRetry<=DateTime.UtcNow){localRetry=DateTime.MinValue;refreshLocal();}};
+        timer.Start();
         refreshLocal();
         localProgress=(i,total)=>check.Content="正在检查  "+i+" / "+total;
         dialog.Closing+=(s,e)=>{if(installing)e.Cancel=true;};
-        dialog.Closed+=(s,e)=>{refreshLocal=null;localProgress=null;};
+        dialog.Closed+=(s,e)=>{timer.Stop();refreshLocal=null;localProgress=null;};
         return dialog;
     }
     void LocalUpdates(Mod only=null){

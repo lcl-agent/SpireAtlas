@@ -617,6 +617,19 @@ public partial class Manager {
         Checks.Test(updated.Page(LocalSource.For(review,p))=="https://github.com/hjhxe/spire-review-ingame/releases/tag/v0.13.8","release action opens the matching tag on the chosen repository");
         Checks.Test(LocalRelease.Failure(429).Limited&&LocalRelease.Failure(403).Limited&&!LocalRelease.Failure(404).Limited&&
             LocalRelease.Failure(404).Status(review).Contains("无正式版")&&LocalRelease.Failure(0).Status(review).Contains("失败"),"throttle, missing release and offline stay distinct");
+        var cache=new ReleaseCache();
+        cache.Remember("test/repo",updated);
+        cache.Remember("test/repo",LocalRelease.Failure(429));
+        cache.Save(home);
+        var remembered=ReleaseCache.Load(home).Recall("test/repo");
+        Checks.Test(remembered!=null&&remembered.Cached&&remembered.Newer(review),"rate limit preserves previous success across restarts");
+        var now=DateTime.UtcNow;
+        var headers=new System.Net.WebHeaderCollection();
+        headers["Retry-After"]="120";
+        Checks.Test(ReleaseCache.Retry(headers,now)>=now.AddSeconds(120),"respect GitHub retry interval");
+        headers["X-RateLimit-Remaining"]="0";
+        headers["X-RateLimit-Reset"]=((long)(now.AddMinutes(10)-new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc)).TotalSeconds).ToString();
+        Checks.Test(ReleaseCache.Retry(headers,now)>now.AddMinutes(9),"honor quota reset when later than retry interval");
         localResults[LocalSource.For(review,p).Repo]=asset;
         localResults[LocalSource.For(advisor,p).Repo]=same;
         Checks.Test(NewLocal(review)&&!NewLocal(advisor)&&!AmbiguousLocal(advisor),"Workshop sibling never makes the local source ambiguous");
