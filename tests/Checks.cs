@@ -21,6 +21,26 @@ public partial class Manager {
         Checks.Test(!SkinIntegration.Primary(new Mod{Id="Other",Workshop=SkinIntegration.Item})&&
             SkinIntegration.Primary(new Mod{Id="gurio.skinchanger",Workshop=""}),"match local IDs without claiming workshop siblings");
         Checks.Test(session.Ids.Contains(tool.Id)&&SkinIntegration.LastRun(tool,session).Contains("初始化"),"previous selector initialization is distinct from selection");
+        var previousLog=File.ReadAllBytes(LogFile);
+        try{
+            string entry="[INFO] [SkinChanger] 已隔离皮肤提供者 "+north.Name+"：视觉组=1, 卡图=0";
+            File.WriteAllLines(LogFile,new[]{"[INFO] Finished mod initialization for 'Switcher' ("+tool.Id+").",
+                entry,entry,"[INFO]  --- RUNNING MODDED! --- Loaded 2 mods (3 total)"});
+            var limited=Session.Read(LogFile);
+            var matched=SkinIntegration.Providers(limited,All);
+            Checks.Test(matched!=null&&matched.Single()==north,"switcher providers explain summary gap without counting repeats");
+            Checks.Test(!limited.Complete&&limited.Order.SequenceEqual(new[]{tool.Id})&&!limited.Ids.Contains(north.Id),
+                "provider names never authorize restore or create initialization order");
+            var ambiguous=All.Concat(new[]{new Mod{Id="other",Name=north.Name}}).ToList();
+            Checks.Test(SkinIntegration.Providers(limited,ambiguous)==null,"ambiguous provider name stays unresolved");
+            limited.Disabled.Add(north.Id);
+            Checks.Test(SkinIntegration.Providers(limited,All)==null,"disabled provider remains unresolved");
+            limited.Disabled.Clear();limited.Total=3;
+            Checks.Test(SkinIntegration.Providers(limited,All)==null,"an unexplained gap stays incomplete");
+            limited.Total=2;limited.Failed.Add(tool.Id);
+            Checks.Test(SkinIntegration.Providers(limited,All)==null,"failed switcher cannot explain missing initializations");
+            Navigate("logs");Checks.Test(Dirty.Count==0&&!session.Complete,"provider diagnostics are read-only");
+        }finally{File.WriteAllBytes(LogFile,previousLog);}
         var log=new Session();log.Ids.Add(tool.Id);
         Checks.Test(KeepUnlistedSkin(north,log)&&!KeepUnlistedSkin(utility,log),"do not drop an unlisted candidate during session restore");
         log.Disabled.Add(north.Id);
@@ -564,6 +584,73 @@ public partial class Manager {
         Checks.Test(Dirty.Count==0&&!File.Exists(tx.Last)&&!File.Exists(tx.GuardLast),"classification makes no file changes");
         win.Close();
     }
+    internal void CheckLocalUpdates(){
+        win.ShowInTaskbar=false;win.ShowActivated=false;win.WindowStartupLocation=WindowStartupLocation.Manual;
+        win.Left=-24000;win.Top=-24000;win.Show();win.UpdateLayout();
+        var mods=LocalMods();
+        Checks.Test(mods.Count==3&&!p.CheckLocalMods&&p.LocalPages.Count==0,"local update checks default to offline and exclude Workshop");
+        var review=mods.Single(m=>m.Id=="SpireReviewInGame");
+        var advisor=mods.Single(m=>m.Id=="SpireAdvisor");
+        var other=mods.Single(m=>m.Id=="Demo");
+        Checks.Test(LocalSource.For(review,p).Repo=="hjhxe/spire-review-ingame"&&LocalSource.For(advisor,p).Repo=="YuuLuo/spire-advisor","verified local mod sources");
+        Checks.Test(LocalSource.For(other,p)==null&&LocalSource.For(All.Single(m=>m.Workshop!=""),p)==null,"ignore untrusted manifest and Workshop copies");
+        Checks.Test(LocalSource.For(new Mod{Id=review.Id,Author="Other",Workshop=""},p)==null,"another author does not inherit a built-in source");
+        Checks.Test(LocalSource.Parse("https://github.com/Some-Org/tool/releases/tag/v1.2.0").Repo=="Some-Org/tool"&&
+            LocalSource.Parse("https://github.com/Some-Org/tool.git").Repo=="Some-Org/tool","normalize repository and tag URLs");
+        Checks.Test(LocalSource.Parse("https://example.org/mods/123").Repo==""&&
+            new[]{"http://example.org","file:///c:/x","https://evil@github.com/user/repo","https://github.com/x/..",
+                "https://github.com/aa","https://example.org/foo?token=123","steam://open","https://127.0.0.1/mod"}.All(x=>LocalSource.Parse(x)==null),
+            "bookmarks are manual and unsafe or private links are not accepted");
+        var updated=LocalRelease.Parse("{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v0.13.8\"}");
+        var same=LocalRelease.Parse("{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v1.9.0\"}");
+        Checks.Test(updated.Newer(review)&&!same.Newer(advisor)&&same.Status(advisor).Contains("一致"),"compare official releases to installed versions");
+        Checks.Test(!updated.Newer(advisor)&&updated.Status(advisor).Contains("本地版本更高"),"never recommend downgrade");
+        Checks.Test(new LocalRelease{Tag="mod-2026"}.Status(review).Contains("手动")&&
+            !new LocalRelease{Error="offline"}.Newer(review),"unknown or offline status never claims current or newer");
+        foreach(string invalid in new[]{"{}","{\"draft\":true,\"prerelease\":false,\"tag_name\":\"v1.2.0\"}","{\"draft\":false,\"prerelease\":true,\"tag_name\":\"v1.2.0\"}"}){
+            bool rejected=false;
+            try{LocalRelease.Parse(invalid);}catch(InvalidDataException){rejected=true;}
+            Checks.Test(rejected,"reject invalid or non-stable release");
+        }
+        Checks.Test(updated.Page(LocalSource.For(review,p))=="https://github.com/hjhxe/spire-review-ingame/releases/tag/v0.13.8","release action opens the matching tag on the chosen repository");
+        Checks.Test(LocalRelease.Failure(429).Limited&&LocalRelease.Failure(403).Limited&&!LocalRelease.Failure(404).Limited&&
+            LocalRelease.Failure(404).Status(review).Contains("无正式版")&&LocalRelease.Failure(0).Status(review).Contains("失败"),"throttle, missing release and offline stay distinct");
+        localResults[LocalSource.For(review,p).Repo]=updated;
+        localResults[LocalSource.For(advisor,p).Repo]=same;
+        Checks.Test(NewLocal(review)&&!NewLocal(advisor)&&!AmbiguousLocal(advisor),"Workshop sibling never makes the local source ambiguous");
+        var duplicate=new Mod{Id=review.Id,Workshop="",Author="copy"};
+        All.Add(duplicate);Checks.Test(!NewLocal(review)&&AmbiguousLocal(review),"duplicate local id cannot trigger update prompts");All.Remove(duplicate);
+        var before=All.Select(m=>m.On).ToArray();
+        var w=LocalWindow(null);w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-24000;w.Top=-24000;w.Show();
+        ShotWindow(w,"local-update-checks",636,580);w.Close();
+        Checks.Test(refreshLocal==null&&before.SequenceEqual(All.Select(m=>m.On))&&!Dirty.Any(),"updates window never edits switches");
+        p.LocalPages[LocalSource.Key(review)]="";
+        p.LocalPages[LocalSource.Key(other)]="Org/MyMod";p.CheckLocalMods=true;Save();
+        var saved=Prefs.Load(home);
+        Checks.Test(saved.CheckLocalMods&&LocalSource.For(review,saved)==null&&LocalSource.For(other,saved).Repo=="Org/MyMod","persist opt-in and manual overrides including removed defaults");
+        win.Close();
+    }
+    internal void CheckLargeLibrary(){
+        win.ShowInTaskbar=false;win.ShowActivated=false;win.WindowStartupLocation=WindowStartupLocation.Manual;
+        win.Left=-24000;win.Top=-24000;win.Height=660;win.Show();win.UpdateLayout();
+        var first=(ListBoxItem)rows.Items[0];
+        int end=shown.Count-1;
+        var last=(ListBoxItem)rows.Items[end];
+        Checks.Test(first.Content!=null&&last.Content==null,"library defers offscreen controls");
+        var scroll=ChildScroll(rows);
+        rows.SelectedIndex=end;rows.ScrollIntoView(last);win.UpdateLayout();
+        var offset=scroll.VerticalOffset;
+        Checks.Test(last.Content!=null&&last.ActualHeight==first.ActualHeight&&offset>0,"last row materializes with normal layout");
+        var selected=shown[end];
+        Navigate("star");Browse(false);win.UpdateLayout();
+        Checks.Test(Selected.Single()==selected&&Math.Abs(scroll.VerticalOffset-offset)<1,"back restores pixel offset and selection in long list");
+        rows.SelectAll();Checks.Test(Selected.Count==All.Count,"select all includes offscreen rows");
+        rows.SelectedIndex=-1;query.Text="Sample000";win.UpdateLayout();
+        Checks.Test(shown.Count==1&&shown[0].Id=="Sample000"&&scroll.VerticalOffset==0,"search resets virtual scroll");
+        query.Clear();win.UpdateLayout();
+        Checks.Test(shown.Count==All.Count&&scroll.VerticalOffset==0&&((ListBoxItem)rows.Items[0]).Content!=null,"clearing search restores first page");
+        win.Close();
+    }
     public void CheckHome(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
         Checks.Test(section=="all"&&Txt("Title").Text=="模组库"&&shown.Count==All.Count,"first run opens the full mod library");
@@ -706,10 +793,20 @@ public static class Checks {
                 return 0;
             }
             NativeSwitches(Directory.CreateDirectory(Path.Combine(dir,"switches")).FullName);
+            LocalUpdateFixture(Directory.CreateDirectory(Path.Combine(dir,"localUpdate")).FullName);
             TestAtlas(Directory.CreateDirectory(Path.Combine(dir,"atlas")).FullName);
             CheckSwitchPlan();
             TestOrder(Directory.CreateDirectory(Path.Combine(dir,"order")).FullName);
             LibraryFixture(Directory.CreateDirectory(Path.Combine(dir,"library")).FullName);
+            var many=Directory.CreateDirectory(Path.Combine(dir,"large")).FullName;
+            var prefsMany=new Prefs{Game=many,Workshop=Directory.CreateDirectory(Path.Combine(many,"workshop")).FullName};
+            File.WriteAllText(Path.Combine(many,"SlayTheSpire2.exe"),"");
+            var modsMany=Directory.CreateDirectory(Path.Combine(many,"mods")).FullName;
+            for(int i=0;i<120;i++){
+                string id="Sample"+i.ToString("000");
+                File.WriteAllText(Path.Combine(modsMany,id+".json"),Manifest(id));
+            }
+            prefsMany.Save(many);new Manager(many,false).CheckLargeLibrary();
             string fixture=Path.Combine(dir,"fixture");
             Directory.CreateDirectory(fixture);Fixture(fixture);
             new Manager(fixture,false).CheckUI();
@@ -849,6 +946,19 @@ public static class Checks {
         p.stars["Common"]=true;p.Save(dir);
     }
     // Exercise the same engine without constructing a window or running a draw.
+    static void LocalUpdateFixture(string dir){
+        var prefs=new Prefs{Game=dir,Workshop=Directory.CreateDirectory(Path.Combine(dir,"workshop")).FullName};
+        File.WriteAllText(Path.Combine(dir,"SlayTheSpire2.exe"),"");
+        var mods=Directory.CreateDirectory(Path.Combine(dir,"mods")).FullName;
+        foreach(var item in new[]{
+                new[]{"SpireReviewInGame","尖塔复盘","SpireReview","0.11.0"},
+                new[]{"SpireAdvisor","SpireAdvisor — AI Advisor & Auto-Play","YuuLuo","1.9.0"},
+                new[]{"Demo","地图笔记","Demo Studio","1.0.0"}})
+            Data.Write(Path.Combine(mods,item[0]+".json"),new{id=item[0],name=item[1],author=item[2],version=item[3],has_dll=true,update_url="https://example.org"});
+        var workshop=Directory.CreateDirectory(Path.Combine(prefs.Workshop,"111222333")).FullName;
+        File.WriteAllText(Path.Combine(workshop,"SpireAdvisor.json.off"),Manifest("SpireAdvisor"));
+        prefs.Save(dir);new Manager(dir,false).CheckLocalUpdates();
+    }
     static void TestAtlas(string dir){
         var sample=Directory.CreateDirectory(Path.Combine(dir,"example")).FullName;
         File.WriteAllText(Path.Combine(sample,"scores.json"),"{\"version\":1,\"ratings\":[]}");

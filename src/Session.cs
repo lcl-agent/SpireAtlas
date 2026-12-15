@@ -23,11 +23,15 @@ public class Session {
     public readonly HashSet<string> Disabled=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     static readonly Regex Failure=new Regex(@"\b(?:failed to (?:load|initialize)(?: the)? mod|(?:error|exception) (?:while )?(?:loading|initializing) mod)\s*[:=]?\s*['""]?([\w.-]{1,160})",RegexOptions.IgnoreCase);
     static readonly Regex Skipped=new Regex(@"Skipping loading mod ([^,]+), it is set to disabled in settings",RegexOptions.IgnoreCase);
+    // These are provider names, not initialized IDs. Never merge into Ids or Order.
+    internal readonly HashSet<string> SkinProviders=new HashSet<string>(StringComparer.Ordinal);
     bool afterManifest;
     void Consume(string line){
         if(afterManifest&&line.Contains("Path: $.version"))VersionErrors++;
         afterManifest=false;
         if(line.StartsWith("[INFO]")){
+            var provider=SkinIntegration.ProviderName(line);
+            if(provider!=null)SkinProviders.Add(provider);
             var skip=Skipped.Match(line);
             if(skip.Success)Disabled.Add(skip.Groups[1].Value);
             var request=Request.Match(line);

@@ -12,8 +12,13 @@ namespace Spire {
 internal static class ReleaseUpdate {
     const string Site="https://github.com/lcl-agent/SpireAtlas/releases/";
     internal const string Latest=Site+"latest";
+    // Legacy Framework builds default to SSL3/TLS1.0, which GitHub rejects.
+    internal static HttpWebRequest Request(string url){
+        ServicePointManager.SecurityProtocol=SecurityProtocolType.Tls12;
+        return (HttpWebRequest)WebRequest.Create(url);
+    }
     static byte[] Get(string url,int limit){
-        var req=(HttpWebRequest)WebRequest.Create(url);
+        var req=ReleaseUpdate.Request(url);
         req.UserAgent="SpireAtlas/"+Product.Version;
         req.Timeout=15000;req.ReadWriteTimeout=15000;
         using(var response=req.GetResponse())

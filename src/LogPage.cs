@@ -39,7 +39,11 @@ public partial class Manager {
         side.Children.Add(Label("上次启动",Gold,17,true));
         side.Children.Add(Wrap(session.Time==""?"没有可用记录":session.Time+"  ·  日志写入时间",Muted,12));
         Divider(side);
-        side.Children.Add(Label(session.Complete?session.Total+" 个模组已初始化":"加载列表不完整",session.Complete?Green:Warn,14,true));
+        var providers=SkinIntegration.Providers(session,All);
+        if(providers!=null){
+            side.Children.Add(Label("游戏报告加载 "+session.Total+" 项",Light,14,true));
+            side.Children.Add(Wrap("常规初始化 "+session.Ids.Count+" 项  ·  换肤候选 "+providers.Count+" 项",Muted,12));
+        }else side.Children.Add(Label(session.Complete?session.Total+" 个模组已初始化":"加载列表不完整",session.Complete?Green:Warn,14,true));
         if(session.MenuMs>0)side.Children.Add(Wrap("首次进入主菜单  "+(session.MenuMs/1000.0).ToString("0.0")+" 秒",Light,13));
         if(session.Quit)side.Children.Add(Wrap("已记录退出请求",Muted,12));
         if(session.Truncated)side.Children.Add(Wrap("日志过大，仅读取开头 8 MiB 并跳过超长行。",Warn,12));
@@ -52,7 +56,8 @@ public partial class Manager {
         if(File.Exists(LogFile))ActionButton(side,"打开游戏原始日志",()=>Open(LogFile));
         Divider(side);
         bool managed=SkinIntegration.Logged(session,All);
-        side.Children.Add(Wrap(managed?"上次记录了 Skin Changer 初始化。列表只表示初始化记录，不代表游戏里的皮肤选择。候选可能按需加载。":"左侧按模组 ID 对照上次加载和当前计划。差异也可能来自主动换装。模组开关在下次启动后生效。",Muted,12));
+        if(providers!=null)side.Children.Add(Wrap("候选按名称核对，无法确定初始化顺序。本次仅供查看，不提供一键还原。",Muted,12));
+        else side.Children.Add(Wrap(managed?"上次记录了 Skin Changer 初始化。列表只表示初始化记录，不代表游戏里的皮肤选择。候选可能按需加载。":"左侧按模组 ID 对照上次加载和当前计划。差异也可能来自主动换装。模组开关在下次启动后生效。",Muted,12));
         if(session.Failed.Count>0||session.Disabled.Count>0||session.MenuMs==0&&session.Problem==""){
             body.Children.Add(Wrap("启动诊断",Light,14));
             foreach(var id in session.Failed.Take(12)){
@@ -91,6 +96,11 @@ public partial class Manager {
                 if(sets.Count>1)LogCard(body,hero+(candidates?"  ·  上次记录了多套候选":"  ·  上次加载了多套外观主体"),
                     string.Join("  /  ",sets.Select(OutfitName))+(candidates?"。实际选择请在游戏内核对。":"。点此核对当前搭配。"),candidates?Muted:Warn,()=>OutfitMenu(hero));
             }
+        }else if(providers!=null){
+            LogCard(body,"Skin Changer  ·  "+providers.Count+" 项换肤候选",
+                "切换器单独记录了这些候选。实际使用的皮肤请在游戏中查看。",Light);
+            foreach(var mod in providers.OrderBy(x=>x.Name))
+                LogCard(body,mod.Name,mod.On?"当前计划启用":"当前计划停用",Muted,()=>FocusMod(mod));
         }else LogCard(body,"暂不推断缺失模组","初始化记录与加载总数未能唯一对应。请等游戏进入主菜单后再读。",Muted);
         foreach(var request in session.WorkshopRequests.Take(8)){
             string key=request.Key;

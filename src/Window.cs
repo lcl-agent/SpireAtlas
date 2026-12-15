@@ -151,7 +151,21 @@ public partial class Manager {
             default:return data.OrderByDescending(m=>m.Star).ThenBy(m=>m.Name);
         }
     }
-    ListBoxItem Row(Mod m) {
+    // Keep selection and navigation on lightweight rows. Build the controls
+    // only when WPF first measures a row in or near the viewport.
+    sealed class LibraryRow : ListBoxItem {
+        readonly Manager owner;
+        internal LibraryRow(Manager owner,Mod mod){
+            this.owner=owner;Tag=mod;
+            Style=(Style)owner.win.FindResource(typeof(ListBoxItem));
+            System.Windows.Automation.AutomationProperties.SetName(this,mod.Name);
+        }
+        protected override Size MeasureOverride(Size constraint){
+            if(Content==null)owner.FillRow(this,(Mod)Tag);
+            return base.MeasureOverride(constraint);
+        }
+    }
+    void FillRow(ListBoxItem row,Mod m) {
         var dock=new DockPanel{Height=66,Margin=new Thickness(13,0,10,0)};
         var tile=Tile(m,36);tile.Margin=new Thickness(0,0,12,0);DockIn(dock,tile,Dock.Left);
         var knob=new Border{Width=38,Height=21,CornerRadius=new CornerRadius(11),Background=Ink(m.On?Green:"#475264"),
@@ -170,7 +184,7 @@ public partial class Manager {
         var sub=Label(string.Join("   ·   ",new[]{m.Note,Purpose(m),HeroOf(m),m.Bundle,m.Source}.Where(x=>x!="").Distinct()),Muted,12);
         sub.Margin=new Thickness(0,4,0,0);title.Children.Add(sub);title.ToolTip=m.Name+"\n"+m.File;
         DockIn(dock,title,Dock.Left);
-        var row=new ListBoxItem{Content=dock,Tag=m};
+        row.Content=dock;
         row.PreviewMouseRightButtonDown+=(s,e)=>{TargetRow(row);e.Handled=true;};
         row.PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;TargetRow(row);OpenMenu(ModMenu(Selected),row,PlacementMode.MousePoint);};
         row.MouseDoubleClick+=(s,e)=>{if(!e.Handled&&e.ChangedButton==MouseButton.Left&&!toggle.IsMouseOver&&!star.IsMouseOver)Note(m);};
@@ -182,7 +196,6 @@ public partial class Manager {
             }
         };
         row.MouseLeave+=(s,e)=>hit=false;
-        return row;
     }
     PlanReview InspectPlan(Func<Mod,bool> enabled){
         var result=new PlanReview(cat,enabled);
@@ -204,7 +217,7 @@ public partial class Manager {
         Find<Grid>("Studio").Visibility=IsDashboard?Visibility.Visible:Visibility.Collapsed;
         Find<Grid>("LibraryView").Visibility=IsDashboard?Visibility.Collapsed:Visibility.Visible;
         shown=Results().ToList();rows.Items.Clear();
-        foreach(var m in shown) {var row=Row(m);rows.Items.Add(row);if(selected.Contains(RowKey(m)))row.IsSelected=true;}
+        foreach(var m in shown) {var row=new LibraryRow(this,m);rows.Items.Add(row);if(selected.Contains(RowKey(m)))row.IsSelected=true;}
         if(rows.SelectedIndex<0&&shown.Count>0)rows.SelectedIndex=Math.Max(0,Math.Min(anchor,shown.Count-1));
         if(scroll!=null)scroll.ScrollToVerticalOffset(position);
         Find<FrameworkElement>("Empty").Visibility=shown.Count==0?Visibility.Visible:Visibility.Collapsed;
@@ -277,6 +290,7 @@ public partial class Manager {
         DockIn(head,favorite,Dock.Left);OfferPreview(head,m);head.LastChildFill=false;
         var name=Wrap(m.Name,Light,18);name.FontWeight=FontWeights.Bold;name.Margin=new Thickness(0,12,0,0);box.Children.Add(name);
         box.Children.Add(Wrap(m.Version+"    ·    "+(m.Author==""?"未知作者":m.Author),Muted,12));
+        if(m.Workshop=="")ActionButton(box,LocalCaption(m),()=>LocalUpdates(m));
         if(m.SkinHint!="")box.Children.Add(Wrap(m.SkinHint,Muted,12));
         foreach(var err in m.Issues)box.Children.Add(Wrap(err,Warn));
         if(m.Previous!=null){
@@ -317,6 +331,10 @@ public partial class Manager {
         if(refs.Count>0){box.Children.Add(Wrap("依赖此模组",Light));foreach(var r in refs)Property(box,r.On?"已开":"已关",r.Name,()=>FocusMod(r));}
         Divider(box);
         if(session.Complete)box.Children.Add(Wrap("上次启动    "+(session.Ids.Contains(m.Id)?"已加载":"未在加载列表中"),Muted,12));
+        else if(session.SkinProviders.Contains(m.Name)){
+            var providers=SkinIntegration.Providers(session,All);
+            if(providers!=null&&providers.Contains(m))box.Children.Add(Wrap("上次启动    Skin Changer 换肤候选",Muted,12));
+        }
         box.Children.Add(Wrap("ID    "+m.Id,Muted,12));
         box.Children.Add(Wrap("来源    "+m.Source+"  "+m.Workshop,Muted,12));
         if(m.MinGame!="")box.Children.Add(Wrap("最低游戏版本    "+m.MinGame,Muted,12));
@@ -406,7 +424,7 @@ public partial class Manager {
                 Directory.CreateDirectory(dir);
                 var mgr=new Manager(dir);
                 app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true;mgr.ActionError(e.Exception);};
-                mgr.win.ContentRendered+=(s,e)=>{if(File.Exists(mgr.tx.Pending))mgr.Review();else if(mgr.p.CheckUpdates)mgr.CheckRelease(true);};
+                mgr.win.ContentRendered+=(s,e)=>{if(File.Exists(mgr.tx.Pending))mgr.Review();else if(mgr.p.CheckUpdates)mgr.CheckRelease(true);if(mgr.p.CheckLocalMods)mgr.CheckLocal(mgr.LocalMods(),true);};
                 app.Run(mgr.win);
             }catch(Exception e){MessageBox.Show(e.ToString(),Product.Name+"启动失败");}
         }

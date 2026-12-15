@@ -23,6 +23,31 @@ internal static class SkinIntegration {
         if(log.Ids.Contains(Id)&&!log.Failed.Contains(Id)&&!log.Disabled.Contains(Id))return true;
         return catalog.Any(m=>Primary(m)&&log.Ids.Contains(m.Id)&&!log.Failed.Contains(m.Id)&&!log.Disabled.Contains(m.Id));
     }
+    internal static string ProviderName(string line){
+        const string prefix="[INFO] [SkinChanger] 已隔离皮肤提供者 ";
+        if(!line.StartsWith(prefix,StringComparison.Ordinal))return null;
+        int end=line.IndexOf("：视觉组=",prefix.Length,StringComparison.Ordinal);
+        if(end<=prefix.Length||end-prefix.Length>256)return null;
+        return line.Substring(prefix.Length,end-prefix.Length);
+    }
+    // Account for a gap only when the switcher identified every missing entry
+    // unambiguously. These matches are for display, never for restoring a plan.
+    internal static List<Mod> Providers(Session log,List<Mod> catalog){
+        if(log.SkinProviders.Count==0||log.Problem!=""||log.Duplicate||log.Truncated||
+           log.Total-log.Ids.Count!=log.SkinProviders.Count||!Logged(log,catalog))return null;
+        var byName=catalog.ToLookup(x=>x.Name,StringComparer.Ordinal);
+        var byId=catalog.ToLookup(x=>x.Id,StringComparer.OrdinalIgnoreCase);
+        var result=new List<Mod>();
+        foreach(string name in log.SkinProviders){
+            var matches=byName[name];
+            if(matches.Count()!=1)return null;
+            var mod=matches.First();
+            if(!Eligible(mod)||byId[mod.Id].Count()!=1||log.Ids.Contains(mod.Id)||
+               log.Disabled.Contains(mod.Id)||log.Failed.Contains(mod.Id))return null;
+            result.Add(mod);
+        }
+        return result;
+    }
     internal static string LastRun(Mod m,Session session){
         if(session.Failed.Contains(m.Id))return "上次日志记录了切换器加载错误";
         if(session.Disabled.Contains(m.Id))return "上次启动时，游戏跳过了切换器";

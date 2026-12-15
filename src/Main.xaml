@@ -181,7 +181,7 @@
     <Button Name="SelectAll" Style="{StaticResource Plain}" Content="全选" DockPanel.Dock="Right"/>
     <TextBlock Name="Stats" FontSize="12" VerticalAlignment="Center" Foreground="#A5B1C2" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
-   <ListBox Name="Rows" Grid.Row="2" Background="Transparent" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="False"/>
+   <ListBox Name="Rows" Grid.Row="2" Background="Transparent" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"/>
    <StackPanel Grid.Row="2" Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center"><TextBlock Name="EmptyText" Foreground="#AEB9C8" FontSize="15" Margin="0,0,0,14"/><Button Name="Reset" Content="返回全部模组"/></StackPanel>
   </Grid>
   <Grid Grid.Row="2" Grid.Column="1" Name="Studio" Margin="20,8,18,10">
