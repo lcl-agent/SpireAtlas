@@ -70,6 +70,44 @@ internal sealed class LocalPackage {
     }
 }
 internal sealed partial class VersionVault {
+    // The release ZIP omits locally generated replay dependencies. Never
+    // run an installer from the ZIP or swap in an unprepared replay engine.
+    internal static void PrepareReview(string active,string stage,string game){
+        const string error="无法确认尖塔复盘的重放环境，旧版已保留。请使用作者完整安装包。";
+        string engine=Path.Combine(stage,"replay-engine");
+        string prior=Path.Combine(active,"replay-engine");
+        string data=Path.Combine(game,"data_sts2_windows_x86_64");
+        var needed=new[]{"0Harmony","GodotSharp","JetBrains.Annotations","MonoMod.Backports","MonoMod.ILHelpers",
+            "Sentry.Godot","Sentry","SharpGen.Runtime.COM","SharpGen.Runtime","SmartFormat","SmartFormat.ZString",
+            "Steamworks.NET","sts2","System.IO.Hashing","Vortice.DirectX","Vortice.DXGI","Vortice.Mathematics"};
+        Func<string,string> hash=file=>{
+            if(!File.Exists(file))throw new IOException(error);
+            NoLink(file);
+            return BitConverter.ToString(Convert.FromBase64String(Data.Hash(file))).Replace("-","");
+        };
+        var bundle=Path.Combine(prior,"game","fair-localization-eng.spire-data");
+        var python=Path.Combine(active,"bridge","python.path");
+        var vocab=Path.Combine(game,"mods","SpireAdvisor","vocab");
+        if(hash(Path.Combine(engine,"prepare_game_dir.py"))!="093678F665E1E4CA90F6515C7FE834AED3537D81556C0048D2DD7AAE754207BA"||
+           hash(Path.Combine(data,"sts2.dll"))!="395DC11003EA6ABED934D9CE13CEC62C151715B30399A0D7805978A4E3BDBBF0"||
+           hash(bundle)!="8032728C0CBE221CAA4208AABB7773D76CCED0A9AD1981BEB87661BEAE56CF3F"||
+           !File.Exists(python)||!File.Exists(Path.Combine(engine,"host","SpireHost.dll"))||
+           !File.Exists(Path.Combine(engine,"dotnet","dotnet.exe"))||
+           Data.Read(Path.Combine(game,"release_info.json")).Str("version")!="v0.115.0")throw new IOException(error);
+        foreach(var d in new[]{data,prior,Path.Combine(prior,"game"),Path.Combine(active,"bridge"),Path.GetDirectoryName(vocab),vocab})NoLink(d);
+        var target=Directory.CreateDirectory(Path.Combine(engine,"game")).FullName;
+        var words=Directory.CreateDirectory(Path.Combine(engine,"host","vocab")).FullName;
+        Action<string,string> copy=(from,to)=>{
+            var expected=hash(from);File.Copy(from,to,false);
+            if(hash(to)!=expected)throw new IOException(error);
+        };
+        foreach(string dll in needed)copy(Path.Combine(data,dll+".dll"),Path.Combine(target,dll+".dll"));
+        copy(bundle,Path.Combine(target,Path.GetFileName(bundle)));
+        copy(Path.Combine(game,"release_info.json"),Path.Combine(target,"release_info.spire-data"));
+        foreach(string name in new[]{"vocab.json","catalog.json","fair-localization-eng.json"})
+            copy(Path.Combine(vocab,name),Path.Combine(words,name));
+        copy(python,Path.Combine(stage,"bridge","python.path"));
+    }
     internal void Install(LocalPackage package,string repo,string tag,string zip){
         Check();Data.RequireClosed();
         if(LocalSource.Known(mod)!=repo||!(ModVersion.Compare(tag,mod.Version)>0))throw new IOException("来源或版本不匹配。");
@@ -82,6 +120,7 @@ internal sealed partial class VersionVault {
         var old=Path.Combine(active,config);
         if(File.Exists(old)){NoLink(old);File.Copy(old,Path.Combine(stage,config),true);}
         if(next.FileOff!=mod.FileOff)File.Move(next.File,mod.FileOff?next.Key+".off":next.Key);
+        if(Data.Same(mod.Id,"SpireReviewInGame"))PrepareReview(active,stage,game);
         Swap(stage);
     }
 }

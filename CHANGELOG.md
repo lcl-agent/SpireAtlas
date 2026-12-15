@@ -2,7 +2,10 @@
 
 这里按代码版本记录改动。可下载的正式版见 [GitHub Releases](https://github.com/lcl-agent/SpireAtlas/releases)。
 
-## 开发中
+## 7.4.2
+
+- 修复尖塔复盘更新后找不到 sts2.dll 的问题。更新前核对本机游戏和重放依赖，无法安全准备时保留原安装。
+
 
 - 本地构建保留一个固定的上一版备份。测试程序及截图统一输出到 `out/tests`，不再混入源码目录。
 

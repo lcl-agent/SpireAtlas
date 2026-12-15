@@ -602,6 +602,9 @@ public partial class Manager {
                 "https://github.com/aa","https://example.org/foo?token=123","steam://open","https://127.0.0.1/mod"}.All(x=>LocalSource.Parse(x)==null),
             "bookmarks are manual and unsafe or private links are not accepted");
         var asset=LocalRelease.Parse("{\"tag_name\":\"v0.13.8\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"SpireReview-InGame-v0.13.8.zip\",\"digest\":\"sha256:"+new string((char)97,64)+"\"}]}");
+        bool refusedReplay=false;
+        try{VersionVault.PrepareReview(home,home,home);}catch(IOException){refusedReplay=true;}
+        Checks.Test(refusedReplay,"unprepared replay package cannot replace the installed mod");
         Checks.Test(asset.Package!=null&&LocalPackage.Prefix("hjhxe/spire-review-ingame",asset.Package.Name)=="SpireReviewInGame/SpireReviewInGame/"&&LocalPackage.Prefix("other/repo",asset.Package.Name)==null,"only supported release layouts");
         var updated=LocalRelease.Parse("{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v0.13.8\"}");
         var same=LocalRelease.Parse("{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v1.9.0\"}");
