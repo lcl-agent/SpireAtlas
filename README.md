@@ -14,6 +14,12 @@
 
 ![模组库，左侧按用途筛选，右侧查看版本、作者与依赖](docs/images/library.png)
 
+## 开发进度
+
+[按版本查看改动](CHANGELOG.md) · [本地模组更新说明](docs/guide.zh-CN.md#本地模组更新)
+
+主分支已支持 SpireAdvisor 和尖塔复盘的确认更新与旧版恢复。上方 7.2.0 下载包尚未包含此功能。
+
 ## 第一次使用
 
 1. 双击安装包，或解压便携版并运行 `SpireManager.exe`。GitHub 的 Source code 是开发用源码。

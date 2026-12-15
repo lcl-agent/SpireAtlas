@@ -9,7 +9,7 @@ using System.Text;
 namespace Spire {
 // The only replaceable unit is an entire local, dedicated mods/<package> directory.
 // All paths are derived from the current selection and fresh GUIDs, never from backup metadata.
-internal sealed class VersionVault {
+internal sealed partial class VersionVault {
     internal readonly string Root;
     readonly string game,mods,active;
     readonly Mod mod;
@@ -108,6 +108,9 @@ internal sealed class VersionVault {
         var next=Single(stage);
         if(next.Version!=r.Version)throw new IOException("版本记录不一致。");
         if(next.FileOff!=mod.FileOff)File.Move(next.File,mod.FileOff?next.Key+".off":next.Key);
+        Swap(stage);
+    }
+    void Swap(string stage){
         var digest=Tree.Digest(active);Single(active);
         var previous=Reserve();Receipt(previous,digest);
         var keep=Path.Combine(previous,"package");

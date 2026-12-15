@@ -601,6 +601,8 @@ public partial class Manager {
             new[]{"http://example.org","file:///c:/x","https://evil@github.com/user/repo","https://github.com/x/..",
                 "https://github.com/aa","https://example.org/foo?token=123","steam://open","https://127.0.0.1/mod"}.All(x=>LocalSource.Parse(x)==null),
             "bookmarks are manual and unsafe or private links are not accepted");
+        var asset=LocalRelease.Parse("{\"tag_name\":\"v0.13.8\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"name\":\"SpireReview-InGame-v0.13.8.zip\",\"digest\":\"sha256:"+new string((char)97,64)+"\"}]}");
+        Checks.Test(asset.Package!=null&&LocalPackage.Prefix("hjhxe/spire-review-ingame",asset.Package.Name)=="SpireReviewInGame/SpireReviewInGame/"&&LocalPackage.Prefix("other/repo",asset.Package.Name)==null,"only supported release layouts");
         var updated=LocalRelease.Parse("{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v0.13.8\"}");
         var same=LocalRelease.Parse("{\"draft\":false,\"prerelease\":false,\"tag_name\":\"v1.9.0\"}");
         Checks.Test(updated.Newer(review)&&!same.Newer(advisor)&&same.Status(advisor).Contains("一致"),"compare official releases to installed versions");
@@ -615,7 +617,7 @@ public partial class Manager {
         Checks.Test(updated.Page(LocalSource.For(review,p))=="https://github.com/hjhxe/spire-review-ingame/releases/tag/v0.13.8","release action opens the matching tag on the chosen repository");
         Checks.Test(LocalRelease.Failure(429).Limited&&LocalRelease.Failure(403).Limited&&!LocalRelease.Failure(404).Limited&&
             LocalRelease.Failure(404).Status(review).Contains("无正式版")&&LocalRelease.Failure(0).Status(review).Contains("失败"),"throttle, missing release and offline stay distinct");
-        localResults[LocalSource.For(review,p).Repo]=updated;
+        localResults[LocalSource.For(review,p).Repo]=asset;
         localResults[LocalSource.For(advisor,p).Repo]=same;
         Checks.Test(NewLocal(review)&&!NewLocal(advisor)&&!AmbiguousLocal(advisor),"Workshop sibling never makes the local source ambiguous");
         var duplicate=new Mod{Id=review.Id,Workshop="",Author="copy"};

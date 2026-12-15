@@ -68,6 +68,7 @@ internal sealed class LocalRelease {
         if(status==429||status==403)return new LocalRelease{Error="GitHub 限制访问，请稍后重试",Limited=true};
         return new LocalRelease{Error="连接失败，请稍后重试"};
     }
+    internal LocalPackage Package;
     internal static LocalRelease Parse(string json){
         var obj=Data.Json().Deserialize<Dictionary<string,object>>(json);
         object draft,pre;
@@ -75,7 +76,7 @@ internal sealed class LocalRelease {
         if(string.IsNullOrWhiteSpace(tag)||tag.Length>128||tag.Any(char.IsControl)||
             !obj.TryGetValue("draft",out draft)||!false.Equals(draft)||
             !obj.TryGetValue("prerelease",out pre)||!false.Equals(pre))throw new InvalidDataException();
-        return new LocalRelease{Tag=tag};
+        return new LocalRelease{Tag=tag,Package=LocalPackage.Find(obj)};
     }
     internal static LocalRelease Check(string repo){
         var src=LocalSource.Parse(repo);
@@ -199,7 +200,7 @@ public partial class Manager {
         dialog.Content=new Border{Child=root,Background=dialog.Background,BorderBrush=Ink("#49505A"),BorderThickness=new Thickness(1),Padding=new Thickness(23,18,20,17)};
         var title=Label("本地模组更新",Gold,19,true);
         title.Margin=new Thickness(0,0,0,10);DockIn(root,title,Dock.Top);
-        DockIn(root,Wrap("仅向 GitHub 查询对应仓库的正式版。检查不会下载文件或改变模组开关。",Muted,12),Dock.Top);
+        DockIn(root,Wrap("检查只查版本。支持直接更新的模组需单独确认，更新前自动保留旧版。",Muted,12),Dock.Top);
         var entries=only==null?LocalMods():new List<Mod>{only};
         var stats=Wrap("",Light,13);stats.Margin=new Thickness(0,8,0,11);DockIn(root,stats,Dock.Top);
         var bottom=new DockPanel{Margin=new Thickness(0,16,0,0)};
@@ -250,6 +251,10 @@ public partial class Manager {
                         string target=newer?release.Page(source):source.Page;
                         var open=ButtonOf(newer?"查看新版":"发布页",()=>Open(target),null);
                         open.ToolTip=target;DockIn(links,open,Dock.Right,6);
+                        if(newer&&release.Package!=null&&source.Repo==LocalSource.Known(m)&&LocalPackage.Prefix(source.Repo,release.Package.Name)!=null){
+                            var install=ButtonOf("更新",()=>InstallLocal(dialog,m,source,release),"Gold");
+                            install.IsEnabled=!readOnly&&!localChecking;DockIn(links,install,Dock.Right);
+                        }
                     }
                     var url=Label(source==null?"粘贴作者发布页，保存后可重复使用":source.Repo!=""?"GitHub  /  "+source.Repo:source.Page,Muted,12);
                     url.ToolTip=source==null?null:source.Page;links.Children.Add(url);item.Children.Add(links);
@@ -265,6 +270,7 @@ public partial class Manager {
         };
         refreshLocal();
         localProgress=(i,total)=>check.Content="正在检查  "+i+" / "+total;
+        dialog.Closing+=(s,e)=>{if(installing)e.Cancel=true;};
         dialog.Closed+=(s,e)=>{refreshLocal=null;localProgress=null;};
         return dialog;
     }
