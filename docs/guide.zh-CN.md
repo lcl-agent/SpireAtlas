@@ -194,7 +194,7 @@ Steam 可能在已停用的 `.json.off` 旁重新下载一份 `.json`。管理�
 
 维护时可按主题查阅[设计取舍](../REVIEW.md)，了解功能背后的玩家需求、改动范围和对应测试。
 
-解压完整源码，在项目根目录用 Windows PowerShell 执行 `.\build.ps1` 生成 `SpireManager.exe`，用 `.\build.ps1 -Test` 运行测试。需要 Windows 64 位的系统 C# 编译器和 WPF。默认测试使用临时配置和模拟模组。可选的 SPIRE_READONLY_TEST=1 会额外读取本机配置副本、清单和日志，预览开关但不会写入游戏目录。测试截图在 tests 下，可能含本机模组名称，请勿直接公开。
+解压完整源码，在项目根目录用 Windows PowerShell 执行 `.\build.ps1` 生成 `SpireManager.exe`，用 `.\build.ps1 -Test` 运行测试。需要 Windows 64 位的系统 C# 编译器和 WPF。默认测试使用临时配置和模拟模组。可选的 SPIRE_READONLY_TEST=1 会额外读取本机配置副本、清单和日志，预览开关但不会写入游戏目录。主程序路径不变，重复构建时上一份主程序保存在 `out/SpireManager.previous.bak`。测试程序和截图在 `out/tests` 下，可能含本机模组名称，请勿直接公开。
 
 打包需 PowerShell 7、Git 和 Inno Setup 6.7.3（`ISCC.exe` 在 PATH 中）。编译后执行 `pwsh -File .\packaging\Package.ps1`，在 `out/release` 获得安装包、免安装包与校验值。首次打包要联网获取对应版本的中文语言文件。
 

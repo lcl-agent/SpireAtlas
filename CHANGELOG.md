@@ -2,6 +2,10 @@
 
 这里按代码版本记录改动。可下载的正式版见 [GitHub Releases](https://github.com/lcl-agent/SpireAtlas/releases)。
 
+## 开发中
+
+- 本地构建保留一个固定的上一版备份。测试程序及截图统一输出到 `out/tests`，不再混入源码目录。
+
 ## 7.4.1
 
 - 本地模组检查复用近期结果，避免反复启动或点击造成重复请求。
