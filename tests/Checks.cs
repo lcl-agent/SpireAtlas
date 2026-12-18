@@ -75,9 +75,8 @@ public partial class Manager {
         Data.Write(save,new{mod_settings=new{mods_enabled=true,mod_list=new[]{utility,north,south,card,tool}
             .Select(m=>new{id=m.Id,source=m.Workshop==""?"mods_directory":"steam_workshop",is_enabled=m.Original}).ToArray()}});
         var original=Data.Hash(save);
-        var editor=new OrderEditor(this);var w=editor.Window;
-        w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-21000;w.Top=-21000;w.Show();
-        ShotWindow(w,"switcher-order",930,660);
+        ShowOrder();var editor=orderEditor;
+        Shot("switcher-order",960,660);
         var plan=editor.plan;var initial=plan.Rows.ToList();
         Checks.Test(plan.Switcher().Match==tool&&plan.EarlySkins(SkinOrderTarget).Count==2,"detect only enabled candidates before the selector");
         plan.PrioritizeSwitcher(SkinOrderTarget);
@@ -90,7 +89,7 @@ public partial class Manager {
         Checks.Test(refused&&plan.Rows.SequenceEqual(initial),"never move selector across required dependency");
         plan.Switcher().Enabled=false;
         Checks.Test(plan.Switcher()==null&&!plan.EarlySkins(SkinOrderTarget).Any(),"disabled selector does not influence load order");
-        w.Close();win.Close();
+        win.Close();
     }
     internal void ProfileChecks(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
@@ -147,6 +146,37 @@ public partial class Manager {
         var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bmp));
         using(var file=File.Create(Path.Combine("tests",name+".png")))encoder.Save(file);
     }
+    void ClickFacet(string mode){
+        var tabs=Stack("Nav").Children.OfType<Border>().Select(b=>b.Child)
+            .OfType<System.Windows.Controls.Primitives.UniformGrid>().Single();
+        tabs.Children.OfType<Button>().Single(b=>mode.Equals(b.Tag)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+    Button LibraryLink(string key){
+        return Stack("Nav").Children.OfType<Button>().Single(b=>key.Equals(b.Tag));
+    }
+    void CheckSidebar(){
+        win.Height=580;win.UpdateLayout();
+        var scroll=Find<ScrollViewer>("NavScroll");
+        scroll.ScrollToBottom();win.UpdateLayout();
+        double offset=scroll.VerticalOffset;
+        Checks.Test(offset>0,"long category list is scrolled for navigation test");
+        foreach(var page in new[]{"studio","edit:储君","h:储君","shared","share","presets","logs","operations","settings","settings-updates"}){
+            Navigate(page);win.UpdateLayout();
+            Checks.Test(LibraryLink("t:便捷工具").IsVisible&&LibraryLink("star").IsVisible&&
+                Math.Abs(scroll.VerticalOffset-offset)<1,"sidebar links and scroll stay in place on "+page);
+        }
+        scroll.ScrollToTop();win.UpdateLayout();
+        ClickFacet("自定义");
+        Checks.Test(section=="settings-updates"&&LibraryLink("none").IsVisible,"switching sidebar tabs leaves settings in place");
+        Navigate("studio");
+        Checks.Test(LibraryLink("none").IsVisible,"custom grouping stays available after changing page");
+        ClickFacet("用途");
+        LibraryLink("t:便捷工具").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(section=="t:便捷工具"&&shown.Count==2&&shown.All(m=>Purpose(m)=="便捷工具"),"category opens the matching library list");
+        Browse(false);
+        Checks.Test(section=="studio","back from category returns to the previous page");
+        Navigate("all");
+    }
     void OrderDemo(bool live){
         if(!live){
             var folder=Directory.CreateDirectory(Path.Combine(SteamSettings,"demo")).FullName;
@@ -156,24 +186,46 @@ public partial class Manager {
             File.WriteAllLines(LogFile,mods.Select(x=>"[INFO] Finished mod initialization for '"+x.Name+"' ("+x.Id+").")
                 .Concat(new[]{"[INFO]  --- RUNNING MODDED! --- Loaded "+mods.Count+" mods"}));
         }
-        var editor=new OrderEditor(this);var w=editor.Window;
-        w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-21000;w.Top=-21000;w.Show();
+        string origin=section;
+        Stack("MainNav").Children.OfType<Button>().Single(b=>(string)b.Tag=="order").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var editor=orderEditor;
+        Checks.Test(InOrder&&editor!=null&&Txt("Title").Text=="加载顺序"&&win.OwnedWindows.Count==0&&
+            !Find<Border>("PlayBar").IsVisible&&Stack("MainNav").Children.OfType<Button>().Single(b=>b.Style==win.FindResource("NavCurrent")).Tag.Equals("order"),
+            "order replaces library and exclusively owns navigation and footer");
         var plan=editor.plan;
         if(live){
             Console.WriteLine("Native order {0}, log {1}, aligned {2}, conflicts {3}, unlisted {4}",plan.Rows.Count,plan.Actual.Count,
                 plan.Rows.Count(r=>plan.Actual.ContainsKey(r.Id)&&plan.Actual[r.Id]==r.Slot+1),plan.Conflicts().Count,plan.Unlisted.Count);
-            ShotWindow(w,"local-order",950,710);
+            Shot("local-order",1100,710);
         }else{
             Checks.Test(plan.Rows.Count==All.Count&&plan.Actual[plan.Rows[0].Id]==1,"native order and actual log rank");
             Checks.Test(OrderEditor.Destination(1,4)==3&&OrderEditor.Destination(4,1)==1&&OrderEditor.Destination(2,3)==2,"drag insertion index both ways");
             editor.Start(plan.Rows[0],new Point(40,12));editor.Mark(new Point(50,213));editor.Finish(true);
             Checks.Test(plan.Changed==4&&plan.Rows[3].Slot==0&&Dirty.Count==0,"editor stages order independently");
-            ShotWindow(w,"order",950,710);ShotWindow(w,"order-small",740,450);
+            Shot("order",1200,760);Shot("order-small",960,580);
+            AnswerDialog(false);Browse(false);
+            Checks.Test(InOrder&&orderEditor==editor&&editor.plan.Changed==4,"cancel back keeps draft and history");
+            ClickFacet("自定义");
+            Checks.Test(InOrder&&LibraryLink("none").IsVisible&&orderEditor==editor&&plan.Changed==4,"switching sidebar tabs keeps order draft");
+            ClickFacet("用途");
+            AnswerDialog(false);LibraryLink("t:便捷工具").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Checks.Test(InOrder&&orderEditor==editor&&plan.Changed==4,"cancel category navigation preserves order draft");
+            AnswerDialog(false);Navigate("studio");
+            Checks.Test(InOrder&&orderEditor==editor&&editor.plan.Changed==4,"cancel navigation leaves editor intact");
             editor.Change(()=>plan.Step(true));
             editor.Start(plan.Rows[0],new Point(40,12));editor.Mark(new Point(-10,113));editor.Finish(true);
             Checks.Test(plan.Changed==0,"drop outside list does not move a row");
+            var first=plan.Rows[0];
+            editor.Change(()=>plan.Move(first,2));
+            var bar=(Border)editor.View.Children[1];
+            var save=((DockPanel)bar.Child).Children.OfType<Button>().Single(b=>(string)b.Content=="保存顺序");
+            Checks.Test(save.IsEnabled,"valid draft enables save");
+            AnswerDialog(true);save.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Checks.Test(editor.plan.Changed==0&&editor.plan.Rows[2].Id==first.Id&&File.Exists(plan.Doc.Backup(home))&&
+                !Dirty.Any(),"page saves and reads back order with a backup, no switch edits");
         }
-        w.Close();
+        Browse(false);
+        Checks.Test(section==origin&&orderEditor==null,"leaving order returns to previous page");
     }
     public void Smoke(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
@@ -318,6 +370,9 @@ public partial class Manager {
         SetPurpose(new[]{card},"玩法内容");Checks.Test(Purpose(card)=="玩法内容","override purpose");
         SetPurpose(new[]{card},"自动识别");Checks.Test(Purpose(card)=="卡牌插画","reset purpose");
         Navigate("h:储君");Checks.Test(shown.Count==6&&shown.Contains(card),"hero includes complete outfit");
+        Checks.Test(p.Facet!="角色"&&Txt("Title").Text.Contains("储君")&&Stack("MainNav").Children.OfType<Button>()
+            .Single(b=>b.Style==win.FindResource("NavCurrent")).Tag.Equals("studio"),"hero list remains under outfits");
+        Shot("hero-list",960,580);
         query.Text="Amber";filter="已停用";Draw();rows.SelectedIndex=shown.IndexOf(card);
         OutfitMenu("储君");SetMods(new[]{card},true);
         TestSide(MouseButton.XButton1);
@@ -588,12 +643,18 @@ public partial class Manager {
         win.ShowInTaskbar=false;win.ShowActivated=false;win.WindowStartupLocation=WindowStartupLocation.Manual;
         win.Left=-24000;win.Top=-24000;win.Show();win.UpdateLayout();
         var mods=LocalMods();
-        Checks.Test(mods.Count==3&&!p.CheckLocalMods&&p.LocalPages.Count==0,"local update checks default to offline and exclude Workshop");
+        Checks.Test(mods.Count==3&&!LocalRepositories(mods).Any()&&p.LocalPages.Count==0,"local update checks default to offline and exclude Workshop");
         var review=mods.Single(m=>m.Id=="SpireReviewInGame");
         var advisor=mods.Single(m=>m.Id=="SpireAdvisor");
         var other=mods.Single(m=>m.Id=="Demo");
-        Checks.Test(LocalSource.For(review,p).Repo=="hjhxe/spire-review-ingame"&&LocalSource.For(advisor,p).Repo=="YuuLuo/spire-advisor","verified local mod sources");
+        Checks.Test(LocalSource.For(review,p)==null&&LocalSource.For(advisor,p)==null,"id and author alone never bind a repository");
+        Checks.Test(LocalSource.Known(review)=="hjhxe/spire-review-ingame"&&LocalSource.Known(advisor)=="YuuLuo/spire-advisor","known sources are suggestions");
         Checks.Test(LocalSource.For(other,p)==null&&LocalSource.For(All.Single(m=>m.Workshop!=""),p)==null,"ignore untrusted manifest and Workshop copies");
+        p.LocalPages[LocalSource.Key(other)]="https://example.org/mods/123";
+        Checks.Test(!LocalRepositories(mods).Any(),"third-party bookmark is never checked");
+        p.LocalPages[LocalSource.Key(review)]=LocalSource.Known(review);
+        p.LocalPages[LocalSource.Key(advisor)]=LocalSource.Known(advisor);
+        Checks.Test(LocalRepositories(mods).Count()==2,"only explicitly bound GitHub repositories are eligible");
         Checks.Test(LocalSource.For(new Mod{Id=review.Id,Author="Other",Workshop=""},p)==null,"another author does not inherit a built-in source");
         Checks.Test(LocalSource.Parse("https://github.com/Some-Org/tool/releases/tag/v1.2.0").Repo=="Some-Org/tool"&&
             LocalSource.Parse("https://github.com/Some-Org/tool.git").Repo=="Some-Org/tool","normalize repository and tag URLs");
@@ -639,13 +700,13 @@ public partial class Manager {
         var duplicate=new Mod{Id=review.Id,Workshop="",Author="copy"};
         All.Add(duplicate);Checks.Test(!NewLocal(review)&&AmbiguousLocal(review),"duplicate local id cannot trigger update prompts");All.Remove(duplicate);
         var before=All.Select(m=>m.On).ToArray();
-        var w=LocalWindow(null);w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-24000;w.Top=-24000;w.Show();
+        var w=LocalWindow();w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-24000;w.Top=-24000;w.Show();
         ShotWindow(w,"local-update-checks",636,580);w.Close();
         Checks.Test(refreshLocal==null&&before.SequenceEqual(All.Select(m=>m.On))&&!Dirty.Any(),"updates window never edits switches");
         p.LocalPages[LocalSource.Key(review)]="";
-        p.LocalPages[LocalSource.Key(other)]="Org/MyMod";p.CheckLocalMods=true;Save();
+        p.LocalPages[LocalSource.Key(other)]="Org/MyMod";Save();
         var saved=Prefs.Load(home);
-        Checks.Test(saved.CheckLocalMods&&LocalSource.For(review,saved)==null&&LocalSource.For(other,saved).Repo=="Org/MyMod","persist opt-in and manual overrides including removed defaults");
+        Checks.Test(LocalSource.For(review,saved)==null&&LocalSource.For(other,saved).Repo=="Org/MyMod","persist manual sources and unbinding");
         win.Close();
     }
     internal void CheckLargeLibrary(){
@@ -669,14 +730,63 @@ public partial class Manager {
         Checks.Test(shown.Count==All.Count&&scroll.VerticalOffset==0&&((ListBoxItem)rows.Items[0]).Content!=null,"clearing search restores first page");
         win.Close();
     }
+    internal void CheckSetup(){
+        win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
+        Checks.Test(!gameReady&&Btn("Reset").Content.ToString()=="选择游戏目录","missing game directs player to folder selection");
+        Shot("setup",960,580);
+        Checks.Test(!Btn("Launch").IsVisible&&!Btn("Import").IsVisible,"one primary setup action");
+        var game=Directory.CreateDirectory(Path.Combine(home,"Game")).FullName;
+        File.WriteAllText(Path.Combine(game,"SlayTheSpire2.exe"),"");
+        win.Dispatcher.BeginInvoke(new Action(()=>{
+            var dialog=win.OwnedWindows.OfType<Window>().Single();
+            var panel=(StackPanel)((Border)dialog.Content).Child;
+            panel.Children.OfType<TextBox>().Single().Text=game;
+            var actions=(StackPanel)panel.Children[panel.Children.Count-1];
+            actions.Children.OfType<Button>().Single(x=>x.IsDefault).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Btn("Reset").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(Prefs.Load(home).Game==game,"game folder saved from setup dialog");
+        Checks.Test(gameReady&&Btn("Reset").Content.ToString()=="安装 ZIP","empty library offers install after finding game");
+        Shot("empty",960,580);
+        ShowOrder();
+        Checks.Test(InOrder&&orderEditor==null&&Find<Border>("OrderHost").Child!=null,"missing records offer in-page recovery");
+        Shot("order-empty",960,580);Browse(false);
+        win.Close();
+    }
     public void CheckHome(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
         Checks.Test(section=="all"&&Txt("Title").Text=="模组库"&&shown.Count==All.Count,"first run opens the full mod library");
         Checks.Test(win.Title==Product.Title+" "+Product.Version&&Txt("ProductName").Text==Product.Name&&
             Txt("ProductCaption").Text.Contains(Product.Version),"product identity matches the window and sidebar");
+        Checks.Test(p.Facet=="用途","legacy hero filters fall back to library purposes");
+        var nav=Find<ScrollViewer>("NavScroll");win.UpdateLayout();
+        var beforeScroll=Stack("MainNav").TranslatePoint(new Point(),win);
+        nav.ScrollToBottom();win.UpdateLayout();
+        Checks.Test(Stack("MainNav").TranslatePoint(new Point(),win)==beforeScroll,"main navigation stays pinned");
+        nav.ScrollToTop();
+        CheckSidebar();
         OrderDemo(false);
         Shot("library",1200,760);
         Shot("library-small",960,580);
+        Checks.Test(Btn("Apply").Visibility==Visibility.Collapsed&&Txt("LaunchText").Text=="启动游戏","clean library prioritizes play");
+        var vanilla=Btn("Vanilla");
+        Checks.Test(vanilla.IsVisible&&vanilla.TranslatePoint(new Point(vanilla.ActualWidth,0),win).X<=Btn("Launch").TranslatePoint(new Point(),win).X,
+            "vanilla stays inside the footer left of normal launch");
+        AnswerDialog(false);vanilla.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(launchGrace==DateTime.MinValue&&!Dirty.Any(),"cancel vanilla launch leaves plan intact");
+        var selectedMod=Selected.Single();SetMods(new[]{selectedMod},!selectedMod.On);
+        Checks.Test(Txt("LaunchText").Text=="应用并启动"&&Btn("Apply").IsVisible,"pending edits explain launch effect");
+        Shot("library-pending",960,580);
+        Btn("Settings").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(InSettings&&IsDashboard&&shown.Count==0&&section=="settings","settings opens on paths");
+        Shot("settings",1200,760);
+        var tabs=(StackPanel)Stack("StudioTop").Children[0];
+        ((Button)tabs.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(section=="settings-updates"&&!Btn("Launch").IsVisible,"settings tabs separate update controls from play");
+        Shot("settings-updates",960,580);
+        Browse(false);Browse(false);
+        Checks.Test(section=="all"&&Selected.Single()==selectedMod&&Dirty.Single()==selectedMod,"settings preserves selection and edits");
+        StepPlan(-1);
         Navigate("share");Shot("share",1200,760);
         SaveSnapshot("常用组合",false);SaveSnapshot("常用组合",true);
         Checks.Test(Snapshots().Count==1,"duplicate automatic snapshots collapsed");
@@ -812,6 +922,9 @@ public static class Checks {
             }
             NativeSwitches(Directory.CreateDirectory(Path.Combine(dir,"switches")).FullName);
             LocalUpdateFixture(Directory.CreateDirectory(Path.Combine(dir,"localUpdate")).FullName);
+            var setup=Directory.CreateDirectory(Path.Combine(dir,"setup")).FullName;
+            new Prefs{Game=setup,Workshop=""}.Save(setup);
+            new Manager(setup,false).CheckSetup();
             TestAtlas(Directory.CreateDirectory(Path.Combine(dir,"atlas")).FullName);
             CheckSwitchPlan();
             TestOrder(Directory.CreateDirectory(Path.Combine(dir,"order")).FullName);
@@ -941,7 +1054,7 @@ public static class Checks {
             Data.Write(Path.Combine(mods,id+".json"+(i==3||i==6?".off":"")),
                 new{id=id,name=row[1],description=row[3],author="Spire Atlas Demo",version="1.2.0",has_dll=true});
         }
-        p.Save(dir);new Manager(dir,false).CheckHome();
+        p.Facet="角色";p.Save(dir);new Manager(dir,false).CheckHome();
     }
     static void Fixture(string dir){
         var p=new Prefs{Game=dir,Start="studio"};
@@ -975,7 +1088,8 @@ public static class Checks {
             Data.Write(Path.Combine(mods,item[0]+".json"),new{id=item[0],name=item[1],author=item[2],version=item[3],has_dll=true,update_url="https://example.org"});
         var workshop=Directory.CreateDirectory(Path.Combine(prefs.Workshop,"111222333")).FullName;
         File.WriteAllText(Path.Combine(workshop,"SpireAdvisor.json.off"),Manifest("SpireAdvisor"));
-        prefs.Save(dir);new Manager(dir,false).CheckLocalUpdates();
+        Data.Write(Path.Combine(dir,"library-v6.json"),new{prefs.Game,prefs.Workshop,CheckLocalMods=true});
+        new Manager(dir,false).CheckLocalUpdates();
     }
     static void TestAtlas(string dir){
         var sample=Directory.CreateDirectory(Path.Combine(dir,"example")).FullName;

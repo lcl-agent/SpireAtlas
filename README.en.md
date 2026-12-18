@@ -12,19 +12,28 @@ Manage Steam Workshop components and local mods in one library. Preview switch c
 
 **The app and installer are in Simplified Chinese.** Requires 64-bit Windows 10 or 11 and .NET Framework 4.8. Releases are unsigned. Download from this repository and close the previous version before updating.
 
+**The downloads above are for 7.2.0.** Screenshots and controls below reflect 7.5.0 on the main branch. [7.2.0 quick start](https://github.com/lcl-agent/SpireAtlas/blob/v7.2.0/README.en.md) · [Changelog](CHANGELOG.md)
+
 ![Mod library with filters, versions and dependency details](docs/images/library.png)
 
 ## First run
 
 1. Run the installer or extract the portable ZIP and open `SpireManager.exe`.
-2. If discovery fails, use **设置与工具 → 选择游戏目录** and select the folder containing `SlayTheSpire2.exe`.
-3. Toggle mods in **模组库**. Review **待应用** and confirm **应用更改** before launching with **启动游戏**.
+2. If discovery fails, use **选择游戏目录** and select the folder containing `SlayTheSpire2.exe`. You can change it in **设置 → 游戏与工坊** (**设置与工具** in 7.2.0).
+3. Toggle mods in **模组库**. Review **待应用**, then choose **应用并启动** to apply and play or **应用更改** to save without launching. In 7.2.0, apply changes first, then click **启动游戏**.
+
+## On the main branch · 7.5.0
+
+- **Browse mods** from any page. Switch between **按用途** (purpose) and **我的分组** (custom groups) without leaving the page. Click a category to see its mods, then press Alt+Left to return.
+- **Find character mods** under **角色搭配 → 相关模组**. Select **通用与未指定** for shared and unassigned mods.
+- **Edit load order** in **加载顺序**. Drag a row and choose **保存顺序** to save. If you navigate away with unsaved changes, cancel the prompt to keep editing.
+- **Check local versions** under **设置 → 更新与保护 → 管理发布来源**. Save the GitHub repositories you trust, then run a manual check. Local mods are no longer checked at startup. Other sites are bookmarks only. SpireAdvisor and Spire Review support confirmed updates with rollback when the package and local requirements pass validation.
 
 ## Compare a co-op setup
 
 Open **分享与快照**. Send a code with **复制当前分享码** or paste one with **粘贴分享码并对比**. Codes carry the game version and planned active mod IDs, sources and versions. Missing Workshop items link to their subscription pages. Check order, files and mod settings separately. Import previews a replacement plan and never downloads mods.
 
-![Sharing, snapshots and launch checks](docs/images/share.png)
+![Sharing, snapshot history and mod list export](docs/images/share.png)
 
 ## Optional Skin Changer integration
 
@@ -33,11 +42,12 @@ Subscribe to [Skin Changer](https://steamcommunity.com/sharedfiles/filedetails/?
 ## Diagnose and recover
 
 - **运行日志** compares the previous launch with your plan and separates explicit initialization errors from disabled mods.
-- **包内资源** shows evidence from the local pack index. Manual classification takes precedence. The outfit editor can display a local cover shipped alongside a mod. Covers are never included in shared codes or releases.
+- **原版启动** beside Play asks Steam to skip mods for one launch. Saved switches and pending edits stay intact.
+- **分类与搭配 → 包内资源** shows evidence from the local pack index. Manual classification takes precedence. The outfit editor can display a local cover shipped alongside a mod. Covers are never included in shared codes or releases.
 - **检查资源覆盖** groups overlapping paths by the mods involved. Imported paths are flagged for review. An enabled skin can be a candidate for an in-game selector. Check the actual selection in-game. The scan cannot determine final rendering or code compatibility.
 - **加载顺序** lets you reorder saved entries and check dependencies. **角色搭配** previews character-specific changes before applying them.
 - Keep up to 20 automatic switch snapshots plus manual ones. Back up dedicated local mod folders with **版本备份与恢复** before replacing their files. Steam manages Workshop downloads. Back up important saves separately.
-- **设置与工具 → 管理器更新** checks for stable releases. Startup checks are opt-in. Downloaded packages are checked against the release checksum and installed manually.
+- **设置 → 更新与保护 → 管理器更新** checks for stable releases. Startup checks are opt-in. Downloaded packages are checked against the release checksum and installed manually.
 
 | Load order | Character sets |
 | --- | --- |

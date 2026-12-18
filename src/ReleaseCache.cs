@@ -66,9 +66,9 @@ public partial class Manager {
             if(r!=null&&!localResults.ContainsKey(repo))localResults[repo]=r;
         }
     }
-    bool UseRecent(string repo,bool startup){
+    bool UseRecent(string repo){
         LocalRelease r;
-        return localResults.TryGetValue(repo,out r)&&r.Error==""&&r.Checked.ToUniversalTime()>DateTime.UtcNow.AddMinutes(startup?-360:-1);
+        return localResults.TryGetValue(repo,out r)&&r.Error==""&&r.Checked.ToUniversalTime()>DateTime.UtcNow.AddMinutes(-1);
     }
 }
 }

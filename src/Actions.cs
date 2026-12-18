@@ -10,7 +10,7 @@ using System.Text;
 using Microsoft.Win32;
 namespace Spire {
 public partial class Manager {
-    string Dialog(string title,string body,IEnumerable<string> choices,string accept,TextBox field=null,Window owner=null) {
+    string Dialog(string title,string body,IEnumerable<string> choices,string accept,TextBox field=null,Window owner=null,bool folder=false) {
         var d=new Window{Owner=owner??win,Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=490,SizeToContent=SizeToContent.Height,ShowInTaskbar=false,Background=Ink("#1C222C"),Foreground=Ink(Light),FontFamily=win.FontFamily,FontSize=13};
         WindowChrome.SetWindowChrome(d,new WindowChrome{CaptionHeight=42,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0)});
@@ -29,6 +29,14 @@ public partial class Manager {
         if(field!=null){root.Children.Add(field);field.Margin=new Thickness(0,10,0,0);d.Loaded+=(s,e)=>{field.Focus();field.SelectAll();};}
         var buttons=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,Margin=new Thickness(0,18,0,0)};
         root.Children.Add(buttons);
+        if(folder){
+            var browse=ButtonOf("浏览文件夹",()=>{
+                using(var picker=new System.Windows.Forms.FolderBrowserDialog{Description=title,ShowNewFolderButton=false,SelectedPath=field.Text}){
+                    if(picker.ShowDialog()==System.Windows.Forms.DialogResult.OK)field.Text=picker.SelectedPath;
+                }
+            },null);
+            browse.Margin=new Thickness(0,0,16,0);buttons.Children.Add(browse);
+        }
         var cancel=ButtonOf(accept==null&&choices==null?"知道了":"取消",()=>d.Close());cancel.IsCancel=true;buttons.Children.Add(cancel);
         if(accept!=null){
             var yes=ButtonOf(accept,()=>{result=field==null?accept:field.Text.Trim();d.Close();},"Gold");yes.Margin=new Thickness(14,0,0,0);yes.IsDefault=field!=null;buttons.Children.Add(yes);
@@ -87,6 +95,7 @@ public partial class Manager {
         }
         var map=bundle?p.bundles:p.cats;
         foreach(var id in map.Keys.ToList())if(bundle?map[id]==name:InCategory(map[id],name))map[id]=next==""?"":next+map[id].Substring(name.Length);
+        if(IsDashboard||HeroList){Edited();return;}
         section="all";Edited();if(next!="")Navigate(key.Substring(0,2)+next);
     }
     string Report(){return PlanReview.Report(cat,m=>m.Issues);}
@@ -117,7 +126,7 @@ public partial class Manager {
         if(All.Any(x=>x.Drift))opts.Add("接受当前磁盘状态");
         if(ToApply.Count>0)opts.Add("查看待应用项");
         if(All.Any(m=>m.Issues.Count>0))opts.Add("查看问题模组");
-        if(cat.Errors.Count>0)opts.Add("设置与工具");
+        if(cat.Errors.Count>0)opts.Add("检查目录");
         var a=Pick("检查结果",opts,(report==""?"未发现清单冲突或缺失的必要前置。":report)+"\n\n待应用   "+ToApply.Count+"\n"+Preview());
         if(a=="补齐可用前置"){var added=PlanReview.Prerequisites(cat);EditPlan(added);Draw("已标记启用 "+added.Count+" 个前置");}
         if(a=="恢复上次应用的开关"){EditPlan(All.Where(m=>m.Drift&&!m.Pair).ToDictionary(m=>m,m=>p.Applied[m.Key]));Navigate("dirty");}
@@ -125,7 +134,7 @@ public partial class Manager {
         if(a=="查看工坊更新")Navigate("updates");
         if(a=="查看待应用项")Navigate("dirty");
         if(a=="查看问题模组")Navigate("issue");
-        if(a=="设置与工具")Settings();
+        if(a=="检查目录")Navigate("settings");
     }
     bool Apply(bool launch=false){
         bool scoped=section=="updates"&&!launch;
@@ -207,7 +216,7 @@ public partial class Manager {
     void Launch(){
         Data.RequireClosed();
         if(File.Exists(tx.Pending)){Review();return;}
-        if(!File.Exists(Path.Combine(p.Game,"SlayTheSpire2.exe"))){Settings();return;}
+        if(!gameReady||!File.Exists(Path.Combine(p.Game,"SlayTheSpire2.exe"))){ChooseDirectory(true);return;}
         bool wasDirty=ToApply.Count>0;string previous=Report();
         if(section=="updates"&&ToApply.Count>UpdateCount){
             Navigate("dirty");ShowNotice("启动前请核对工坊更新之外的开关。可在详情中还原单项。","查看工坊更新",()=>Navigate("updates"));return;
@@ -224,6 +233,7 @@ public partial class Manager {
     async void Import(string file){
         if(installing)return;
         if(Dirty.Count>0||File.Exists(tx.Pending)){Info("请先处理当前改动","安装前请先应用、放弃或恢复未完成的操作。");return;}
+        if(!gameReady){ChooseDirectory(true);return;}
         if(file==null){var dlg=new OpenFileDialog{Filter="模组包|*.zip"};if(dlg.ShowDialog(win)!=true)return;file=dlg.FileName;}
         var panel=Find<Grid>("Shell");
         var progress=Label("正在检查压缩包…",Gold,16,true);
@@ -243,37 +253,37 @@ public partial class Manager {
         catch(Exception ex){Info("未能完成安装",ex.Message);}
         finally{installing=false;panel.Children.Remove(overlay);stop.Dispose();}
     }
-    void Settings(){
-        var a=Pick("设置与工具",new[]{GuardLabel,"本地模组更新","选择游戏目录","选择工坊目录","分享与快照","检查资源覆盖","本次以原版启动","运行日志","对比上次加载列表","导出模组清单","查看操作日志","打开数据目录","管理器更新","使用帮助"},"游戏    "+p.Game+"\n工坊    "+p.Workshop);
-        if(a==null)return;
-        if(a==GuardLabel){GuardSettings();return;}
-        if(a=="管理器更新"){UpdateOptions();return;}
-        if(a=="本地模组更新"){LocalUpdates();return;}
-        if(a=="分享与快照"){Navigate("share");return;}
-        if(a=="本次以原版启动"){Vanilla();return;}
-        if(a=="检查资源覆盖"){ScanResources();return;}
-        if(a=="运行日志"){Navigate("logs");return;}
-        if(a=="对比上次加载列表"){CompareSession();return;}
-        if(a.StartsWith("选择")){
-            if(File.Exists(tx.Pending)){Review();return;}
-            if(!CanReload())return;
-            bool game=a=="选择游戏目录";
-            var path=Ask(a,game?p.Game:p.Workshop,game?"填写 SlayTheSpire2.exe 所在目录。":"填写 2868840 所在的完整路径，留空关闭工坊扫描。");
-            if(path==null)return;path=path.Trim('"').TrimEnd('\\');
-            if(!game&&path=="")p.Workshop="";
-            else {
-                if(!Path.IsPathRooted(path)||!Directory.Exists(path)||(game?!File.Exists(Path.Combine(path,"SlayTheSpire2.exe")):Path.GetFileName(path)!="2868840")){
-                    Info("目录无效","请核对路径。");return;
-                }
-                if(game){p.Game=Path.GetFullPath(path);p.Workshop=Data.Workshop(p.Game);}else p.Workshop=Path.GetFullPath(path);
+    void ChooseDirectory(bool game){
+        if(File.Exists(tx.Pending)){Review();return;}
+        if(!CanReload())return;
+        string title=game?"选择游戏目录":"选择工坊目录";
+        string hint=game?"选择包含 SlayTheSpire2.exe 的文件夹。更换游戏目录后会重新查找工坊目录。":"选择名为 2868840 的文件夹。清空后保存可关闭工坊扫描。";
+        var field=new TextBox{Text=game?p.Game:p.Workshop,MaxLength=500,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
+        while(true){
+            var path=Dialog(title,hint,null,"保存",field,null,true);
+            if(path==null)return;
+            path=path.Trim('"').TrimEnd('\\');
+            if(!game&&path==""){p.Workshop="";break;}
+            if(path.IndexOfAny(Path.GetInvalidPathChars())<0&&Path.IsPathRooted(path)&&Directory.Exists(path)&&
+                (game?File.Exists(Path.Combine(path,"SlayTheSpire2.exe")):Path.GetFileName(path)=="2868840")){
+                string full=Path.GetFullPath(path);
+                if(game){
+                    if(!Data.Same(full,p.Game))p.Workshop=Data.Workshop(full);
+                    p.Game=full;
+                }else p.Workshop=full;
+                break;
             }
-            Save();Reload();Navigate("all");
-        }else if(a=="导出模组清单"){
-            var dlg=new SaveFileDialog{FileName="STS2-Mods.txt",Filter="文本文件|*.txt"};
-            if(dlg.ShowDialog(win)==true)File.WriteAllLines(dlg.FileName,new[]{"磁盘\t计划\t名称\tID\t版本\t来源\t分组\t套装\t备注"}.Concat(All.Select(m=>string.Join("\t",m.Original?"开":"关",m.On?"开":"关",m.Name,m.Id,m.Version,m.Source+" "+m.Workshop,m.Category,m.Bundle,m.Note))),Encoding.UTF8);
-        }else if(a=="打开数据目录")Open(home);
-        else if(a=="查看操作日志"){var log=Path.Combine(home,"operations.log");if(File.Exists(log))Open(log);else Info("操作日志","暂无文件操作记录。");}
-        else Info(Product.Name+"  "+Product.Version,"鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新并保留可匹配的开关。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n工坊模组优先使用游戏内开关，停用时保留原清单。可在「设置与工具」开启工坊保护。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
+            field=new TextBox{Text=path,MaxLength=500};
+            hint=game?"未找到 SlayTheSpire2.exe，请重新选择游戏文件夹。":"目录不存在或名称有误。请选择 2868840 文件夹，或清空以关闭扫描。";
+        }
+        Save();Reload();Navigate("all");
+    }
+    void ExportList(){
+        var dlg=new SaveFileDialog{FileName="STS2-Mods.txt",Filter="文本文件|*.txt"};
+        if(dlg.ShowDialog(win)==true)File.WriteAllLines(dlg.FileName,new[]{"磁盘\t计划\t名称\tID\t版本\t来源\t分组\t套装\t备注"}.Concat(All.Select(m=>string.Join("\t",m.Original?"开":"关",m.On?"开":"关",m.Name,m.Id,m.Version,m.Source+" "+m.Workshop,m.Category,m.Bundle,m.Note))),Encoding.UTF8);
+    }
+    void Help(){
+        Info(Product.Name+"  "+Product.Version,"鼠标侧键或 Alt+左右方向键可返回和前进。\nCtrl+Z 撤销，Ctrl+Y 重做，Ctrl+F 搜索，Ctrl+A 全选，空格切换，Delete 停用，Ctrl+S 应用，F5 刷新并保留可匹配的开关。\n\n双击模组编辑备注。右键管理分组与套装，拖动模组可归组。预设和开关需要应用，分组和备注自动保存。\n\n工坊模组优先使用游戏内开关，停用时保留原清单。可在「设置 → 更新与保护」开启工坊保护。游戏内开关、更新和模组代码也会影响加载。点击底部状态检查前置依赖。");
     }
 }
 }

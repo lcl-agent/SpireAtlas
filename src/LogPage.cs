@@ -51,7 +51,6 @@ public partial class Manager {
         if(UpdateCount>0)ActionButton(side,"核对工坊更新  ·  "+UpdateCount,()=>Navigate("updates"));
         ActionButton(side,GuardLabel,GuardSettings);
         ActionButton(side,"检查资源覆盖",ScanResources);
-        ActionButton(side,"本次以原版启动",Vanilla);
         if(session.Complete)ActionButton(side,"对比上次加载列表",CompareSession);
         if(File.Exists(LogFile))ActionButton(side,"打开游戏原始日志",()=>Open(LogFile));
         Divider(side);

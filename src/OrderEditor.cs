@@ -5,20 +5,35 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Shell;
 using System.Windows.Threading;
 namespace Spire {
 using Row=NativeOrder.Entry;
 public partial class Manager {
     string SteamSettings {get{return useGameData?Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),@"SlayTheSpire2\steam"):Path.Combine(home,"steam");}}
-    void ShowOrder(){
-        if(installing||closed)return;
-        try{new OrderEditor(this).Window.ShowDialog();}
-        catch(Exception e){Info("暂时无法读取加载顺序",e.Message);}
+    OrderEditor orderEditor;
+    void ShowOrder(){Navigate("order");}
+    bool CanLeaveOrder(){
+        return orderEditor==null||orderEditor.CanLeave();
+    }
+    void OrderPage(){
+        if(orderEditor!=null)return;
+        var host=Find<Border>("OrderHost");
+        try{
+            orderEditor=new OrderEditor(this);
+            host.Child=orderEditor.View;
+        }catch(Exception ex){
+            var box=new StackPanel{MaxWidth=440,VerticalAlignment=VerticalAlignment.Center};
+            box.Children.Add(Label("暂时无法读取加载顺序",Gold,18,true));
+            box.Children.Add(Wrap(ex.Message));
+            var retry=ButtonOf("重新读取",OrderPage,null);
+            retry.HorizontalAlignment=HorizontalAlignment.Left;
+            retry.Margin=new Thickness(0,12,0,0);
+            box.Children.Add(retry);host.Child=box;
+        }
     }
     sealed class OrderEditor {
         readonly Manager app;
-        internal Window Window;
+        internal readonly DockPanel View=new DockPanel();
         internal OrderPlan plan;
         readonly StackPanel list=new StackPanel(),side=new StackPanel();
         readonly ScrollViewer scroll=new ScrollViewer(),details=new ScrollViewer();
@@ -32,24 +47,18 @@ public partial class Manager {
         bool dragging;
         string file;
         Button B(string label,Action act,string style=null){return app.ButtonOf(label,act,style);}
-        bool Ask(string title,string message,string yes){return app.Dialog(title,message,null,yes,null,Window)!=null;}
+        bool Ask(string title,string message,string yes){return app.Confirm(title,message,yes);}
         internal OrderEditor(Manager manager){
             app=manager;
-            Window=new Window{Owner=app.win,Title="加载顺序 · "+Product.Name,WindowStyle=WindowStyle.None,
-                WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,Background=Ink("#13181F"),
-                FontFamily=app.win.FontFamily,FontSize=13,Foreground=Ink(Light),UseLayoutRounding=true,
-                Width=Math.Min(950,SystemParameters.WorkArea.Width-24),Height=Math.Min(710,SystemParameters.WorkArea.Height-28),
-                MinWidth=740,MinHeight=450};
-            WindowChrome.SetWindowChrome(Window,new WindowChrome{CaptionHeight=46,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(5),CornerRadius=new CornerRadius(0)});
-            foreach(object k in app.win.Resources.Keys)Window.Resources[k]=app.win.Resources[k];
-            var frame=new DockPanel();
-            Window.Content=new Border{Background=Window.Background,Child=frame,BorderThickness=new Thickness(1),BorderBrush=Ink("#434C59")};
-            var header=new DockPanel{Margin=new Thickness(21,10,12,9)};
-            var close=B("✕",()=>Window.Close(),"Plain");close.ToolTip="关闭  Esc";
-            WindowChrome.SetIsHitTestVisibleInChrome(close,true);DockIn(header,close,Dock.Right);
-            DockIn(header,Label("加载顺序",Light,19,true),Dock.Left);
-            stats.Margin=new Thickness(16,0,0,0);stats.Foreground=Ink(Muted);header.Children.Add(stats);
-            DockIn(frame,header,Dock.Top);
+            var frame=View;
+            var header=new DockPanel{Margin=new Thickness(20,2,18,16)};
+            DockIn(header,Icon("\uE8CB",Gold,17),Dock.Left);
+            var intro=Label("拖动模组调整顺序，靠上先加载",Light,14,true);
+            intro.Margin=new Thickness(10,0,12,0);
+            DockIn(header,intro,Dock.Left);
+            stats.HorizontalAlignment=HorizontalAlignment.Right;stats.Foreground=Ink(Muted);
+            header.Children.Add(stats);
+            DockIn(frame,new Border{Child=header,Padding=new Thickness(0,12,0,0),Margin=new Thickness(0,0,0,14),Background=Ink("#202732")},Dock.Top);
             var foot=new DockPanel{Margin=new Thickness(20,12,18,12)};
             apply=B("保存顺序",Save,"Gold");apply.MinWidth=112;apply.Height=38;DockIn(foot,apply,Dock.Right);
             reset=B("放弃调整",()=>Change(()=>plan.Set(plan.Doc.Saved.ToList())),"Plain");DockIn(foot,reset,Dock.Right,9);
@@ -70,7 +79,7 @@ public partial class Manager {
             tools.Children.Add(new Border());DockIn(center,tools,Dock.Top);
             var captions=new DockPanel{Margin=new Thickness(9,0,23,7)};
             last.ToolTip="上次完整日志中完成初始化的序号";DockIn(captions,last,Dock.Right);
-            captions.Children.Add(Label("计划     模组名称     ·     拖动排序，靠上先加载",Muted,12));
+            captions.Children.Add(Label("计划     模组名称",Muted,12));
             DockIn(center,captions,Dock.Top);
             scroll.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
             scroll.HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled;
@@ -85,13 +94,11 @@ public partial class Manager {
                 }
                 Mark(point);
             };
-            Window.PreviewKeyDown+=KeyDown;
-            Window.Closing+=(s,e)=>{
-                if(pressed!=null)Finish(false);
-                if(plan!=null&&plan.Changed>0&&!Ask("放弃顺序调整？","本次调整尚未保存，游戏仍会使用原顺序。","放弃并关闭"))e.Cancel=true;
-            };
-            Window.Closed+=(s,e)=>pan.Stop();
-            try{Read(false);}catch{Window.Close();throw;}
+            Read(false);
+        }
+        internal bool CanLeave(){
+            if(pressed!=null)Finish(false);
+            return plan.Changed==0||Ask("放弃顺序调整？","本次调整尚未保存，游戏仍会使用原顺序。","放弃并离开");
         }
         internal void Read(bool refresh){
             if(refresh&&plan.Changed>0&&!Ask("重新读取？","将丢弃当前顺序草稿。","重新读取"))return;
@@ -129,7 +136,7 @@ public partial class Manager {
                 var fresh=Catalog.Load(app.p,app.useGameData);
                 if(fresh.All.Count!=app.All.Count||fresh.All.Any(x=>x.Previous!=null||
                     !app.All.Any(m=>Data.Same(m.File,x.File)&&m.Hash==x.Hash&&m.Pair==x.Pair)))
-                    throw new IOException("模组清单已变化，请关闭此窗口，按 F5 刷新后再排序。");
+                    throw new IOException("模组清单已变化，请返回模组库，按 F5 刷新后再排序。");
                 plan.Doc.Save(app.home,plan.Rows,Check);
                 Read(false);Message("已保存并备份  ·  下次启动游戏生效",Green);
             }catch(Exception ex){Message(ex.Message,Warn);}
@@ -141,10 +148,11 @@ public partial class Manager {
                 if(selected!=null){scroll.UpdateLayout();visuals[plan.Rows.IndexOf(selected)].BringIntoView();}
             }catch(Exception ex){Message(ex.Message,Warn);}
         }
-        void KeyDown(object sender,KeyEventArgs e){
+        internal void KeyDown(KeyEventArgs e){
             Key key=e.Key==Key.System?e.SystemKey:e.Key;
-            if(key==Key.Escape){if(pressed!=null)Finish(false);else Window.Close();}
+            if(key==Key.Escape){if(pressed!=null)Finish(false);else app.Browse(false);}
             else if(pressed!=null)return;
+            else if(key==Key.F5)Read(true);
             else if(Keyboard.Modifiers==ModifierKeys.Control&&key==Key.Z)Change(()=>plan.Step(true));
             else if(Keyboard.Modifiers==ModifierKeys.Control&&key==Key.Y)Change(()=>plan.Step(false));
             else if(Keyboard.Modifiers==ModifierKeys.Control&&key==Key.S)Save();
@@ -224,8 +232,8 @@ public partial class Manager {
             var errors=plan.Conflicts();fix.IsEnabled=errors.Count>0;
             reset.IsEnabled=plan.Changed>0;
             string block=plan.Block;
-            if(app.ToApply.Count>0)block="请先处理 "+app.ToApply.Count+" 项待应用的模组改动。";
             if(errors.Count>0)block=errors.Count+" 项前置冲突 · "+errors[0];
+            if(app.ToApply.Count>0)block="请先处理 "+app.ToApply.Count+" 项待应用的模组改动。";
             int diff=plan.Rows.Count(r=>plan.Actual.ContainsKey(r.Id)&&plan.Actual[r.Id]!=plan.Rows.IndexOf(r)+1);
             bool comparable=index>0&&plan.Actual.Count==index&&plan.Rows.All(r=>plan.Actual.ContainsKey(r.Id))&&
                 plan.Rows.Select(r=>r.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count()==index;
@@ -234,7 +242,7 @@ public partial class Manager {
             apply.IsEnabled=plan.Changed>0&&block==""&&!app.readOnly;
             if(block!="")Message(block,Warn);
             else if(plan.Changed>0)Message("顺序尚未保存  ·  不会改变模组开关",Gold);
-            else Message("按游戏设置排列  ·  保存后下次启动生效",Muted);
+            else Message("当前为游戏保存的顺序  ·  不改变模组开关",Muted);
             Paint();Sidebar();
         }
         void Sidebar(){

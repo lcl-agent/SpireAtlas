@@ -14,7 +14,10 @@ public partial class Manager {
         public double ListOffset,DetailOffset,NavOffset,StudioOffset;
     }
     readonly List<Page> past=new List<Page>(),future=new List<Page>();
-    bool IsDashboard {get{return section=="studio"||Editing||section=="presets"||section=="share"||InLogs;}}
+    bool InSettings {get{return section=="settings"||section=="settings-updates";}}
+    bool InOrder {get{return section=="order";}}
+    bool HeroList {get{return section.StartsWith("h:")||section=="shared";}}
+    bool IsDashboard {get{return InOrder||section=="studio"||Editing||section=="presets"||section=="share"||InLogs||InSettings;}}
     // A switch change may temporarily hide the selected row under an active filter.
     string[] hiddenSelection;
     Page Capture(){
@@ -35,7 +38,6 @@ public partial class Manager {
     }
     static string FacetOf(string key,string fallback){
         if(key.StartsWith("t:"))return "用途";
-        if(key.StartsWith("h:")||key=="shared")return "角色";
         if(key.StartsWith("c:")||key=="none")return "自定义";
         return fallback;
     }
@@ -46,6 +48,7 @@ public partial class Manager {
         Btn("Forward").ToolTip="前进"+(future.Count==0?"":" · "+future.Last().Title)+"    Alt + →";
     }
     void Navigate(string target,string facet=null,bool linked=false) {
+        if(InOrder&&(target=="order"||!CanLeaveOrder()))return;
         string next=FacetOf(target,facet??p.Facet);
         if(section==target&&facet!=null&&next!=p.Facet){
             var current=Capture();Remember(past,current);future.Clear();
@@ -79,7 +82,7 @@ public partial class Manager {
         if(installing)return;
         NavigationState();
         var source=forward?future:past;
-        if(source.Count==0)return;
+        if(source.Count==0||!CanLeaveOrder())return;
         Remember(forward?past:future,Capture());
         var page=source.Last();source.RemoveAt(source.Count-1);Visit(page);
     }

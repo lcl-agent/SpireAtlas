@@ -79,7 +79,7 @@ public class Prefs {
     public Dictionary<string,List<string>> categories=new Dictionary<string,List<string>>();
     public List<string> Closed=new List<string>();
     public double Width=1320,Height=840;
-    public bool Max,CheckUpdates,CheckLocalMods;
+    public bool Max,CheckUpdates;
     public Dictionary<string,string> LocalPages=new Dictionary<string,string>();
     public int WorkshopGuard; // 0 manual, 1 identical re-downloads, 2 also verified upgrades
     public string Start="all";
@@ -116,7 +116,7 @@ public class Prefs {
         if(p.WorkshopGuard<0||p.WorkshopGuard>2)p.WorkshopGuard=0;
         if(p.Kinds==null)p.Kinds=new Dictionary<string,string>();
         if(p.LocalPages==null)p.LocalPages=new Dictionary<string,string>();
-        if(p.Facet!="角色"&&p.Facet!="自定义")p.Facet="用途";
+        if(p.Facet!="自定义")p.Facet="用途";
         if(first || String.IsNullOrWhiteSpace(p.Game)) {
             p.Game=Data.Discover(); p.Workshop=Data.Workshop(p.Game);
             if(first)p.Closed=p.categories.Where(x=>x.Value.Count>0).Select(x=>x.Key).ToList();

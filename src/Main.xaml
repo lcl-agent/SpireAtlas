@@ -131,8 +131,11 @@
       <TextBlock Name="ProductCaption" Margin="1,5,0,0" Foreground="#E8DBCD" FontSize="12"/>
      </StackPanel>
     </Grid>
-    <ScrollViewer Name="NavScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Nav" Margin="12,2,8,12"/></ScrollViewer>
-    <DockPanel Grid.Row="2" Margin="12,8"><Button Name="Settings" Style="{StaticResource Plain}" Content="设置与工具"/><TextBlock Name="GameVer" Foreground="#929DAC" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0" FontSize="12"/></DockPanel>
+    <DockPanel Grid.Row="1">
+     <StackPanel Name="MainNav" DockPanel.Dock="Top" Margin="12,2,12,5"/>
+     <ScrollViewer Name="NavScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Nav" Margin="12,2,8,12"/></ScrollViewer>
+    </DockPanel>
+    <DockPanel Grid.Row="2" Margin="12,8"><Button Name="Settings" Style="{StaticResource Plain}" AutomationProperties.Name="设置"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="设置"/></StackPanel></Button><TextBlock Name="GameVer" Foreground="#929DAC" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0" FontSize="12"/></DockPanel>
    </Grid>
   </Border>
   <DockPanel Grid.Column="1" Grid.ColumnSpan="2" Margin="22,0,9,0">
@@ -167,7 +170,7 @@
   </Border>
   <Grid Name="LibraryView" Grid.Row="2" Grid.Column="1" Margin="20,8,18,0">
    <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="49"/><RowDefinition/></Grid.RowDefinitions>
-   <DockPanel>
+   <DockPanel Name="LibrarySearch">
     <Button Name="Filter" Content="全部状态  ▾" DockPanel.Dock="Right" Margin="10,0,0,0"/>
     <Button Name="Sort" Style="{StaticResource Icon}" Content="&#xE8CB;" ToolTip="排序" DockPanel.Dock="Right" Margin="6,0,0,0"/>
     <Border Background="#1D232C" CornerRadius="8" BorderBrush="#323A46" BorderThickness="1"><DockPanel Margin="12,0,6,0">
@@ -176,29 +179,35 @@
      <Grid><TextBlock Name="Hint" Text="搜索名称、备注或 ID    Ctrl+F" Foreground="#8995A7" VerticalAlignment="Center" Margin="11,0,0,0" TextTrimming="CharacterEllipsis"/><TextBox Name="Query" Background="Transparent" BorderThickness="0" VerticalContentAlignment="Center"/></Grid>
     </DockPanel></Border>
    </DockPanel>
-   <DockPanel Grid.Row="1">
+   <DockPanel Name="LibraryStats" Grid.Row="1">
     <Button Name="Batch" Style="{StaticResource Plain}" Content="批量操作  ▾" DockPanel.Dock="Right"/>
     <Button Name="SelectAll" Style="{StaticResource Plain}" Content="全选" DockPanel.Dock="Right"/>
     <TextBlock Name="Stats" FontSize="12" VerticalAlignment="Center" Foreground="#A5B1C2" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
    <ListBox Name="Rows" Grid.Row="2" Background="Transparent" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"/>
-   <StackPanel Grid.Row="2" Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center"><TextBlock Name="EmptyText" Foreground="#AEB9C8" FontSize="15" Margin="0,0,0,14"/><Button Name="Reset" Content="返回全部模组"/></StackPanel>
+   <StackPanel Grid.Row="2" Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="340">
+    <TextBlock Name="EmptyText" TextAlignment="Center" FontWeight="Bold" FontSize="18"/>
+    <TextBlock Name="EmptyHint" Foreground="#AEB9C8" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,16"/>
+    <Button Name="Reset" HorizontalAlignment="Center" Content="返回全部模组"/>
+   </StackPanel>
   </Grid>
   <Grid Grid.Row="2" Grid.Column="1" Name="Studio" Margin="20,8,18,10">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
     <StackPanel Name="StudioTop"/>
     <ScrollViewer Name="StudioScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Looks"/></ScrollViewer>
   </Grid>
-  <Border Grid.Row="2" Grid.Column="2" Margin="0,8,16,12" Background="#1B2029" CornerRadius="12" BorderThickness="1" BorderBrush="#2D3540">
+  <Border Name="DetailPanel" Grid.Row="2" Grid.Column="2" Margin="0,8,16,12" Background="#1B2029" CornerRadius="12" BorderThickness="1" BorderBrush="#2D3540">
    <ScrollViewer Name="DetailScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Details" Margin="17,18,14,18"/></ScrollViewer>
   </Border>
-  <Border Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Background="#191E26" BorderBrush="#2C333D" BorderThickness="0,1,0,0">
+  <Border Name="PlayBar" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Background="#191E26" BorderBrush="#2C333D" BorderThickness="0,1,0,0">
    <DockPanel Margin="20,13,18,13">
-    <Button DockPanel.Dock="Right" Name="Launch" Style="{StaticResource Gold}" Width="136" FontSize="14"><StackPanel Orientation="Horizontal"><Path Fill="#2D2316" Data="M0 0 L10 6 0 12Z" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="启动游戏"/></StackPanel></Button>
+    <Button DockPanel.Dock="Right" Name="Launch" Style="{StaticResource Gold}" Width="136" FontSize="14"><StackPanel Orientation="Horizontal"><Path Fill="#2D2316" Data="M0 0 L10 6 0 12Z" VerticalAlignment="Center" Margin="0,0,10,0"/><TextBlock Name="LaunchText" Text="启动游戏"/></StackPanel></Button>
+    <Button DockPanel.Dock="Right" Name="Vanilla" Style="{StaticResource Plain}" Margin="0,0,10,0" Content="原版启动" ToolTip="仅本次跳过模组，保留开关和未应用的改动"/>
     <Button DockPanel.Dock="Right" Name="Apply" Width="120" Margin="0,0,12,0" Content="应用更改"/>
     <Button DockPanel.Dock="Right" Name="Revert" Margin="0,0,12,0" Style="{StaticResource Plain}" Content="撤销"/>
     <Button Name="Status" Style="{StaticResource Plain}" HorizontalContentAlignment="Left" Padding="2,6" ToolTip="查看诊断和待应用更改"><TextBlock Name="StatusText" TextTrimming="CharacterEllipsis"/></Button>
    </DockPanel>
   </Border>
+  <Border Name="OrderHost" Grid.Column="1" Grid.ColumnSpan="2" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed" Background="#12161C"/>
  </Grid></Border>
 </Window>

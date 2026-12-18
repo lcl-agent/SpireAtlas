@@ -27,18 +27,24 @@ public partial class Manager {
         string chosen=Pick("设置用途",new[]{"自动识别"}.Concat(Kinds),"结合资源索引、名称、清单 ID 和说明推断。手动设置优先，不改变套装和启停状态。");
         if(chosen!=null)SetPurpose(list,chosen);
     }
-    bool Faceted(string key){return key.StartsWith("t:")||key.StartsWith("c:")||key.StartsWith("h:")||key=="shared"||key=="none";}
+    bool Faceted(string key){return key.StartsWith("t:")||key.StartsWith("c:")||key=="none";}
     void SwitchFacet(string mode){
         if(p.Facet==mode)return;
+        if(IsDashboard||HeroList){
+            p.Facet=mode;
+            LibraryNavigation();
+            return;
+        }
         Navigate(Faceted(section)?"all":section,mode);
     }
     void FacetMenu(){
-        var tabs=new UniformGrid{Columns=3};
-        foreach(var name in new[]{"用途","角色","自定义"}){
+        var tabs=new UniformGrid{Columns=2};
+        foreach(var name in new[]{"用途","自定义"}){
             var on=p.Facet==name;
-            var b=ButtonOf(Label(name,on?Gold:Muted,12,on),()=>SwitchFacet(name),on?"NavCurrent":"NavEntry");
-            b.Height=29;b.Padding=new Thickness(1);
-            b.ToolTip=name=="用途"?"自动按功能分类，支持手动调整":name=="角色"?"同一角色的外观、卡面、文本和特效":"原有分组及子分组";
+            var b=ButtonOf(Label(name=="用途"?"按用途":"我的分组",on?Light:Muted,12,on),()=>SwitchFacet(name),"NavEntry");
+            if(on)b.Background=Ink("#303946");
+            b.Tag=name;b.Height=29;b.Padding=new Thickness(1);
+            b.ToolTip=name=="用途"?"自动按功能分类，支持手动调整":"自定义分组及子分组";
             tabs.Children.Add(b);
         }
         Stack("Nav").Children.Add(new Border{Background=Ink("#11161C"),Child=tabs,CornerRadius=new CornerRadius(8),Padding=new Thickness(3),Margin=new Thickness(0,12,0,7)});
@@ -46,12 +52,8 @@ public partial class Manager {
             for(int i=0;i<Kinds.Length;i++){
                 string kind=Kinds[i];if(All.Any(m=>Purpose(m)==kind)||section=="t:"+kind)NavItem(kind,"t:"+kind,Symbols[i]);
             }
-            if(All.Count==0)NavItem("待归类","t:待归类",Symbols.Last());
-        }else if(p.Facet=="角色"){
-            foreach(string hero in Heroes)NavItem(hero,"h:"+hero,"\uE77B");
-            NavItem("通用与未指定","shared","\uE716");
         }else{
-            Heading("我的分组",()=>NewCategory(""));
+            Heading("自定义分组",()=>NewCategory(""));
             foreach(var pair in p.categories) {
                 NavItem(pair.Key,"c:"+pair.Key,"\uE8B7",false,pair.Value.Count>0);
                 if(!p.Closed.Contains(pair.Key))foreach(var sub in pair.Value)NavItem(sub,"c:"+pair.Key+"/"+sub,"\uE915",true);

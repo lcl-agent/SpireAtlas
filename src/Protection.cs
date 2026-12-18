@@ -10,7 +10,8 @@ public partial class Manager {
     readonly Dictionary<string,DateTime> recentProtection=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
     DateTime readyAfter;
     bool guardWaiting;
-    string GuardLabel {get{return "工坊保护  ·  "+(p.WorkshopGuard==1?"仅相同清单":p.WorkshopGuard==2?"含版本升级":"手动确认");}}
+    string GuardMode {get{return p.WorkshopGuard==1?"仅相同清单":p.WorkshopGuard==2?"含版本升级":"手动确认";}}
+    string GuardLabel {get{return "工坊保护  ·  "+GuardMode;}}
     static bool IsUndo(Transactions tx,string file){
         if(!File.Exists(file))return false;
         try{return tx.Read(file).All(c=>c.Reversed);}catch(Exception){return false;}

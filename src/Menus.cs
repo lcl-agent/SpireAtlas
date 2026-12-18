@@ -218,6 +218,10 @@ public partial class Manager {
         int other=list.Except(shown).Count();
         Title(menu,name,list.Count==0?"暂无模组":Summary(list),Muted,"",false,
             (bundle?"整个套装":name.Contains("/")?"当前子分组":"整个分组，含子分组")+(other==0?"":" · 列表外 "+other+" 项"));
+        if(InOrder){
+            Command(menu,"在模组库中管理","\uE80A",()=>Navigate(key));
+            return menu;
+        }
         SwitchCommands(menu,list,name);
         if(list.Count!=0)Rule(menu);
         Command(menu,"重命名…","\uE70F",()=>EditGroup(key,"重命名"));

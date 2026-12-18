@@ -90,11 +90,7 @@ public partial class Manager {
             string code=Dialog("对比分享码","粘贴以 STA1- 开头的分享码。比较过程不会下载或修改模组。",null,"对比",input);
             if(code!=null)CompareCode(code,"联机组合");
         });
-        Divider(side);
-        side.Children.Add(Label("启动前检查",Light,14,true));
-        ActionButton(side,"检查资源覆盖",ScanResources);
-        ActionButton(side,"查看启动诊断",()=>Navigate("logs"));
-        ActionButton(side,"本次以原版启动",Vanilla);
+        ActionButton(side,"导出模组清单",ExportList);
         Divider(side);
         side.Children.Add(Wrap("普通应用前自动保留最近 20 份开关快照。快照不包含游戏存档、模组文件或加载顺序。",Muted,12));
         List<AtlasSnapshot> list;

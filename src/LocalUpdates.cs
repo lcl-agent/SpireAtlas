@@ -28,7 +28,7 @@ internal sealed class LocalSource {
     internal static LocalSource For(Mod m,Prefs p){
         if(m.Workshop!=""||m.Pair)return null;
         string value;
-        if(!p.LocalPages.TryGetValue(Key(m),out value))value=Known(m);
+        if(!p.LocalPages.TryGetValue(Key(m),out value))return null;
         return Parse(value);
     }
     internal static LocalSource Parse(string value){
@@ -132,33 +132,23 @@ public partial class Manager {
         var result=LocalResult(LocalSource.For(m,p));
         return result!=null&&result.Newer(m)&&!AmbiguousLocal(m);
     }
-    string LocalCaption(Mod m){
-        var source=LocalSource.For(m,p);
-        if(AmbiguousLocal(m))return "本地更新  ·  请核对清单";
-        if(source==null)return "设置更新来源";
-        if(source.Repo=="")return "查看更新来源";
-        var result=LocalResult(source);
-        return result==null?"检查模组更新":result.Status(m);
+    IEnumerable<string> LocalRepositories(IEnumerable<Mod> list){
+        return list.Where(m=>!AmbiguousLocal(m)).Select(m=>LocalSource.For(m,p))
+            .Where(x=>x!=null&&x.Repo!="").Select(x=>x.Repo).Distinct(StringComparer.OrdinalIgnoreCase);
     }
-    async void CheckLocal(List<Mod> list,bool startup){
-        if(localChecking||readOnly||closed)return;
+    async void CheckLocal(List<Mod> list){
+        if(localChecking||readOnly||closed||refreshLocal==null)return;
         LoadReleaseCache();
         if(localRetry>DateTime.UtcNow){if(refreshLocal!=null)refreshLocal();return;}
-        var repos=list.Where(m=>!AmbiguousLocal(m)).Select(m=>LocalSource.For(m,p))
-            .Where(x=>x!=null&&x.Repo!="").Select(x=>x.Repo).Distinct(StringComparer.OrdinalIgnoreCase).Where(repo=>!UseRecent(repo,startup)).ToList();
-        if(repos.Count==0){
-            if(!startup&&refreshLocal!=null)refreshLocal();
-            if(startup&&LocalMods().Any(NewLocal)&&noticeAction==null&&UpdateCount==0&&!File.Exists(tx.Pending)&&!All.Any(m=>m.Drift))
-                ShowNotice("上次检查发现本地模组有新版","查看版本",()=>LocalUpdates());
-            return;
-        }
+        var repos=LocalRepositories(list).Where(repo=>!UseRecent(repo)).ToList();
+        if(repos.Count==0){refreshLocal();return;}
         localChecking=true;
         try{
             if(refreshLocal!=null)refreshLocal();
             var original=refreshLocal;
             int index=0;
             foreach(var repo in repos){
-                if(closed||(startup?!p.CheckLocalMods:refreshLocal!=original))break;
+                if(closed||refreshLocal!=original)break;
                 index++;
                 if(localProgress!=null)localProgress(index,repos.Count);
                 var result=await Task.Run(()=>LocalRelease.Check(repo));
@@ -177,13 +167,7 @@ public partial class Manager {
         }finally{
             releaseCache.Save(home);
             localChecking=false;
-            if(!closed){
-                if(refreshLocal!=null)refreshLocal();
-                else if(!IsDashboard)Details();
-                int n=LocalMods().Count(NewLocal);
-                if(startup&&p.CheckLocalMods&&n>0&&!Busy&&noticeAction==null&&UpdateCount==0&&!File.Exists(tx.Pending)&&!All.Any(m=>m.Drift))
-                    ShowNotice(n+" 个本地模组有新版本","查看版本",()=>LocalUpdates());
-            }
+            if(!closed&&refreshLocal!=null)refreshLocal();
         }
     }
     void ChangeLocalSource(Window owner,Mod m,LocalSource source){
@@ -193,7 +177,7 @@ public partial class Manager {
         while(true){
             var field=new TextBox{Text=value,MaxLength=500,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto};
             value=Dialog("更新来源","为「"+m.Name+"」填写 GitHub 仓库或正式发布页，可直接粘贴链接。其他网站请填不含参数的 HTTPS 网址，仅手动打开。留空可解除绑定。"+
-                (known==""?"":"\n\n内置来源  "+known),null,"保存",field,owner);
+                (known==""?"":"\n\n请核对下载来源，匹配后可填写  "+known),null,"保存",field,owner);
             if(value==null)return;
             var parsed=LocalSource.Parse(value);
             if(value!=""&&parsed==null){
@@ -210,36 +194,26 @@ public partial class Manager {
             refreshLocal();return;
         }
     }
-    Window LocalWindow(Mod only){
+    Window LocalWindow(){
         LoadReleaseCache();
-        var dialog=new Window{Owner=win,Title="本地模组更新",Width=636,Height=Math.Min(602,SystemParameters.WorkArea.Height-28),
+        var dialog=new Window{Owner=win,Title="本地模组发布来源",Width=636,Height=Math.Min(602,SystemParameters.WorkArea.Height-28),
             WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=Ink("#171C24"),Foreground=Ink(Light),FontFamily=win.FontFamily,FontSize=13};
         WindowChrome.SetWindowChrome(dialog,new WindowChrome{CaptionHeight=46,ResizeBorderThickness=new Thickness(0),GlassFrameThickness=new Thickness(0)});
         foreach(object key in win.Resources.Keys)dialog.Resources[key]=win.Resources[key];
         var root=new DockPanel();
         dialog.Content=new Border{Child=root,Background=dialog.Background,BorderBrush=Ink("#49505A"),BorderThickness=new Thickness(1),Padding=new Thickness(23,18,20,17)};
-        var title=Label("本地模组更新",Gold,19,true);
+        var title=Label("本地模组发布来源",Gold,19,true);
         title.Margin=new Thickness(0,0,0,10);DockIn(root,title,Dock.Top);
-        DockIn(root,Wrap("检查只查版本。支持直接更新的模组需单独确认，更新前自动保留旧版。",Muted,12),Dock.Top);
-        var entries=only==null?LocalMods():new List<Mod>{only};
+        DockIn(root,Wrap("只手动检查你绑定的 GitHub 仓库。其他网站仅保存链接，请自行核对版本。",Muted,12),Dock.Top);
+        var entries=LocalMods();
         var stats=Wrap("",Light,13);stats.Margin=new Thickness(0,8,0,11);DockIn(root,stats,Dock.Top);
         var bottom=new DockPanel{Margin=new Thickness(0,16,0,0)};
         var close=ButtonOf("关闭",()=>dialog.Close(),null);close.IsCancel=true;
         DockIn(bottom,close,Dock.Right);
-        var check=ButtonOf(only==null?"检查全部":"检查更新",()=>CheckLocal(entries,false),"Gold");
+        var check=ButtonOf("检查已绑定仓库",()=>CheckLocal(entries),"Gold");
         check.Margin=new Thickness(0,0,9,0);DockIn(bottom,check,Dock.Right);
-        var auto=ButtonOf("",()=>{
-            p.CheckLocalMods=!p.CheckLocalMods;
-            try{Save();}catch(Exception){
-                p.CheckLocalMods=!p.CheckLocalMods;
-                Dialog("无法保存","请检查设置目录。",null,null,null,dialog);
-            }
-            refreshLocal();
-        },null);
-        auto.HorizontalAlignment=HorizontalAlignment.Left;
-        auto.ToolTip="启动时检查所有已绑定 GitHub 仓库的本地模组。默认关闭。";
-        bottom.Children.Add(auto);DockIn(root,bottom,Dock.Bottom);
+        bottom.LastChildFill=false;DockIn(root,bottom,Dock.Bottom);
         var box=new StackPanel();
         root.Children.Add(new ScrollViewer{Content=box,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
 
@@ -258,7 +232,7 @@ public partial class Manager {
                 if(release!=null&&release.Error==""&&ModVersion.Compare(release.Tag,m.Version).HasValue)known++;
                 var item=new StackPanel();
                 var head=new DockPanel();
-                string status=blocked?"请先核对重复 ID 或双清单":source==null?"待设置来源":source.Repo==""?"手动查看":
+                string status=blocked?"请先核对重复 ID 或双清单":source==null?"未绑定":source.Repo==""?"仅保存链接":
                     release==null?(limited?"等待额度恢复":"尚未检查"):release.Limited?"本次未查到版本":release.Status(m);
                 var state=Label(status,newer?Gold:release!=null&&release.Error!=""?Warn:release!=null&&ModVersion.Compare(release.Tag,m.Version)==0?Green:Muted,12,true);
                 state.MaxWidth=235;state.ToolTip=status;DockIn(head,state,Dock.Right);
@@ -280,19 +254,18 @@ public partial class Manager {
                             install.IsEnabled=!readOnly&&!localChecking;DockIn(links,install,Dock.Right);
                         }
                     }
-                    var url=Label(source==null?"粘贴作者发布页，保存后可重复使用":source.Repo!=""?"GitHub  /  "+source.Repo:source.Page,Muted,12);
+                    var url=Label(source==null?(LocalSource.Known(m)==""?"无须检查可留空":"可选仓库  ·  "+LocalSource.Known(m)):source.Repo!=""?"GitHub  /  "+source.Repo:source.Page,Muted,12);
                     url.ToolTip=source==null?null:source.Page;links.Children.Add(url);item.Children.Add(links);
                 }
                 box.Children.Add(new Border{Child=item,Padding=new Thickness(15,13,13,12),Background=Ink("#212834"),CornerRadius=new CornerRadius(8),Margin=new Thickness(0,0,6,9)});
             }
             if(entries.Count==0)box.Children.Add(Wrap("没有找到本地模组。创意工坊订阅由 Steam 更新。"));
-            stats.Text="本地 "+entries.Count+"    ·    已知版本 "+known+" / "+bound+(known>0?"    ·    有新版 "+updates:"")+
+            stats.Text="本地 "+entries.Count+"    ·    可检查 "+bound+"    ·    已核对 "+known+(known>0?"    ·    有新版 "+updates:"")+
                 (limited?"\nGitHub 暂时限流，请在 "+localRetry.ToLocalTime().ToString("HH:mm:ss")+" 后重试。可先打开发布页。":
                 failed>0?"    ·    未成功 "+failed:bound>0&&known==bound?"    ·    1 分钟内复用结果":"");
             stats.Foreground=Ink(limited?Warn:Light);
-            auto.Content=p.CheckLocalMods?"启动时检查全部  ·  已开启":"启动时检查全部  ·  已关闭";
-            auto.IsEnabled=!readOnly;
-            check.Content=localChecking?"正在检查…":only==null?"检查全部":"检查更新";
+            check.Content=localChecking?"正在检查…":"检查已绑定仓库";
+            check.Visibility=bound==0?Visibility.Collapsed:Visibility.Visible;
             check.IsEnabled=!limited&&!readOnly&&!localChecking&&bound>0;
         };
         var timer=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
@@ -304,11 +277,10 @@ public partial class Manager {
         dialog.Closed+=(s,e)=>{timer.Stop();refreshLocal=null;localProgress=null;};
         return dialog;
     }
-    void LocalUpdates(Mod only=null){
+    void LocalUpdates(){
         if(refreshLocal!=null)return;
-        var d=LocalWindow(only);
-        d.ShowDialog();
-        if(!closed&&!IsDashboard)Details();
+        LocalWindow().ShowDialog();
+        if(!closed&&InSettings)Details();
     }
 }
 }
