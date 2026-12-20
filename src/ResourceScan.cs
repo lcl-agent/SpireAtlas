@@ -17,11 +17,8 @@ internal sealed class ResourceScan {
     internal sealed class Overlap {
         internal readonly List<Mod> Mods=new List<Mod>();
         internal readonly List<string> Paths=new List<string>();
+        internal string Impact="",UnconfirmedImpact="";
         internal int Different,Unknown;
-        internal string Title(){
-            var names=Mods.Select(m=>m.Name).ToList();
-            return Paths.Count+" 条  ·  "+string.Join(" / ",names.Take(2))+(names.Count>2?" 等 "+names.Count+" 项":"");
-        }
     }
     internal readonly List<Overlap> Groups=new List<Overlap>();
     const int MaxPaths=240000;
@@ -101,6 +98,8 @@ internal sealed class ResourceScan {
             catch(Exception e){scan.Skipped.Add(m.Name+" · "+(e is IOException||e is InvalidDataException?e.Message:"无法读取清单或索引"));}
         }
         var groups=new Dictionary<string,Overlap>();
+        var direct=new Dictionary<Overlap,List<string>>();
+        var uncertain=new Dictionary<Overlap,List<string>>();
         var ownerIds=new Dictionary<Mod,int>();
         foreach(var p in paths.Where(k=>k.Value.Count>1).OrderBy(x=>x.Key,StringComparer.Ordinal)){
             token.ThrowIfCancellationRequested();
@@ -120,19 +119,27 @@ internal sealed class ResourceScan {
             Overlap related;
             if(!groups.TryGetValue(id,out related)){
                 related=new Overlap();related.Mods.AddRange(modsHere);groups.Add(id,related);scan.Groups.Add(related);
+                direct[related]=new List<string>();uncertain[related]=new List<string>();
             }
             related.Paths.Add(note+" · "+p.Key);
+            (different?direct:uncertain)[related].Add(p.Key);
             if(different)related.Different++;else related.Unknown++;
+        }
+        foreach(var group in scan.Groups){
+            if(group.Different>0)group.Impact=ImpactOf(direct[group],token);
+            if(group.Unknown>0)group.UnconfirmedImpact=ImpactOf(uncertain[group],token);
         }
         return scan;
     }
-    internal string Summary(bool list=true){
+    static string ImpactOf(IEnumerable<string> paths,CancellationToken token){
+        var profile=ResourceProfile.Analyze(paths,token);
+        var kinds=profile.Counts.OrderByDescending(x=>x.Value).Select(x=>x.Key=="卡图"?"卡面":x.Key=="角色骨骼"?"角色模型":x.Key).ToList();
+        if(profile.Counts.Values.Sum()<profile.Paths)kinds.Add("其他资源");
+        return (profile.Hero==""?"":profile.Hero+" · ")+string.Join("、",kinds.Take(3))+(kinds.Count>3?"等":"");
+    }
+    internal string Summary(){
         return Packs+" 个资源包 · "+Paths+" 条索引 · "+Conflicts.Count+" 条潜在覆盖\n"+
-            "同路径且摘要一致 "+Identical+" 条，未声明资源包 "+WithoutPack+" 项，未能检查 "+Skipped.Count+" 项。\n\n"+
-            "只检查计划启用的 PCK 索引。导入映射按逻辑路径核对，摘要一致也只代表对应索引记录一致。不能判定实际画面或代码冲突。"+
-            (Skipped.Count==0?"":"\n\n未检查\n"+string.Join("\n",Skipped.Take(15)))+
-            (!list||Conflicts.Count==0?"":"\n\n"+string.Join("\n\n",Conflicts.Take(50))+(Conflicts.Count>50?"\n\n仅显示前 50 条。":""))+
-            (Metadata.Count==0?"":"\n\n引擎元数据（单独列出，不计入潜在覆盖）\n"+string.Join("\n\n",Metadata));
+            "同路径且摘要一致 "+Identical+" 条，未声明资源包 "+WithoutPack+" 项，未能检查 "+Skipped.Count+" 项。";
     }
 }
 }

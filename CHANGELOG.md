@@ -2,6 +2,38 @@
 
 这里按代码版本记录改动。可下载的正式版见 [GitHub Releases](https://github.com/lcl-agent/SpireAtlas/releases)。
 
+## 7.7.1 · 子分组列表 / Collapsible subgroups
+
+- 在「我的分组」点大分组，可在主列表按子分组展开或收起模组，标题显示数量和启用情况。直接归入大分组的项目列在「直属模组」。
+- 搜索和筛选临时展开匹配项，清空条件后恢复原来的布局。全选只选展开的模组，整组启停涉及隐藏项时会先询问。
+
+### English
+
+- Open a parent group to browse collapsible sections with mod counts and enabled totals. Mods assigned directly to the parent appear under **直属模组**.
+- Search and filters temporarily reveal matches. Clearing them restores the previous layout. Select All skips collapsed sections. Group-wide changes ask for confirmation when they affect hidden mods.
+
+## 7.7.0 · 外观配件与资源检查 / Outfit components and resource checks
+
+- 工坊外观下自动列出可识别的配件。展开后可单选或批量调整，保留旧套装的联动规则。已有套装收在「我的分组 → 手动套装」。
+- 模组库新增「检查资源」。先显示可能重叠的模组和影响范围，区分文件不同、仅路径重合和未能检查。点模组名打开详情，完整路径可分页查看。
+
+### English
+
+- Recognized Workshop components appear under their outfit. Toggle them individually or together. Existing links keep their behavior and remain accessible under **我的分组 → 手动套装**.
+- **检查资源** in the library shows affected mods and resources first. It distinguishes differing files from uncertain overlaps and skipped packs. Open a mod directly or browse every path in the detailed report.
+
+## 7.6.0 · 工坊封面与外观对比 / Workshop covers and outfit comparison
+
+- 角色搭配和模组详情按工坊编号自动补图，保留手动选图和隐藏设置。可在「设置 → 游戏与工坊」关闭联网补图。
+- 点角色封面并排比较外观，方向键切换右图。选用后先进入待应用计划，启用 Skin Changer 时可单独加入候选。
+- 主导航与分类整列滚动。滚动条收细，保留拖动区域。
+
+### English
+
+- The outfit page and mod details fetch missing covers by Workshop item ID. Custom and hidden images retain priority. Turn off fetching under **设置 → 游戏与工坊**.
+- Compare outfits side by side and use the arrow keys to cycle the right image. Stage a selection or add a single Skin Changer candidate before applying changes.
+- Main navigation and categories scroll together. Slimmer scrollbars retain their drag area.
+
 ## 7.5.0 · 侧栏导航与加载顺序 / Navigation and load order
 
 - 有模组时，所有页面都保留收藏、分类和套装入口。切换「按用途 / 我的分组」只换左侧列表。点具体分类进入模组库，返回可恢复之前的页面和滚动位置。

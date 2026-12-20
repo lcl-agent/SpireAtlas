@@ -79,7 +79,7 @@ public class Prefs {
     public Dictionary<string,List<string>> categories=new Dictionary<string,List<string>>();
     public List<string> Closed=new List<string>();
     public double Width=1320,Height=840;
-    public bool Max,CheckUpdates;
+    public bool Max,CheckUpdates,OfflineCovers;
     public Dictionary<string,string> LocalPages=new Dictionary<string,string>();
     public int WorkshopGuard; // 0 manual, 1 identical re-downloads, 2 also verified upgrades
     public string Start="all";

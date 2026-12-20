@@ -27,7 +27,8 @@ public partial class Manager {
         string chosen=Pick("设置用途",new[]{"自动识别"}.Concat(Kinds),"结合资源索引、名称、清单 ID 和说明推断。手动设置优先，不改变套装和启停状态。");
         if(chosen!=null)SetPurpose(list,chosen);
     }
-    bool Faceted(string key){return key.StartsWith("t:")||key.StartsWith("c:")||key=="none";}
+    bool Faceted(string key){return key.StartsWith("t:")||key.StartsWith("c:")||key.StartsWith("b:")||key=="none";}
+    bool showBundles;
     void SwitchFacet(string mode){
         if(p.Facet==mode)return;
         if(IsDashboard||HeroList){
@@ -59,6 +60,16 @@ public partial class Manager {
                 if(!p.Closed.Contains(pair.Key))foreach(var sub in pair.Value)NavItem(sub,"c:"+pair.Key+"/"+sub,"\uE915",true);
             }
             NavItem("未分组","none","\uE8B7");
+            var sets=p.bundles.Values.Where(x=>!string.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x).ToList();
+            if(sets.Count>0){
+                var toggle=ButtonOf((showBundles?"▾  ":"▸  ")+"手动套装  ·  "+sets.Count,()=>{
+                    showBundles=!showBundles;LibraryNavigation();
+                },"NavEntry");
+                toggle.Foreground=Ink(Muted);toggle.HorizontalContentAlignment=HorizontalAlignment.Left;
+                toggle.ToolTip="管理已有套装。工坊外观会自动列出配件，无需新建套装。";
+                Stack("Nav").Children.Add(toggle);
+                foreach(var name in sets.Where(x=>showBundles||section=="b:"+x))NavItem(name,"b:"+name,"\uE8F1",true);
+            }
         }
     }
 }

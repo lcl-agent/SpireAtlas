@@ -32,56 +32,82 @@ public partial class Manager {
         var detail=new FileInfo(file);
         var cacheKey=file+"|"+detail.Length+"|"+detail.LastWriteTimeUtc.Ticks;
         if(images.TryGetValue(cacheKey,out image))return image;
-        using(var input=File.OpenRead(file)){
+        using(var input=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))image=DecodeCover(input);
+        if(images.Count>=32)images.Remove(images.Keys.First());
+        images[cacheKey]=image;return image;
+    }
+    internal static BitmapImage DecodeCover(Stream input){
             var decoder=BitmapDecoder.Create(input,BitmapCreateOptions.DelayCreation,BitmapCacheOption.None);
             var first=decoder.Frames[0];
             if(first.PixelWidth<1||first.PixelHeight<1||(long)first.PixelWidth*first.PixelHeight>60000000)throw new InvalidDataException("请选择不超过 6000 万像素的图片。");
             int w=first.PixelWidth,h=first.PixelHeight;
             input.Position=0;
-            image=new BitmapImage();image.BeginInit();image.StreamSource=input;
+            var image=new BitmapImage();image.BeginInit();image.StreamSource=input;
             image.CacheOption=BitmapCacheOption.OnLoad;
             if(w>=h)image.DecodePixelWidth=Math.Min(1024,w);else image.DecodePixelHeight=Math.Min(1024,h);
-            image.EndInit();image.Freeze();
-        }
-        if(images.Count>=16)images.Clear();images[cacheKey]=image;return image;
+            image.EndInit();image.Freeze();return image;
     }
-    // Only explicit sidecar covers from the selected body. No archive extraction or network fallback.
-    internal static IEnumerable<string> Sidecars(Mod m){
-        if(m==null||m.Pair||string.IsNullOrEmpty(m.File))yield break;
-        string folder=Path.GetDirectoryName(m.File);
+    // Never use arbitrary sprites, icons or a different item's artwork.
+    static IEnumerable<string> Sidecars(string folder){
         if(!Path.IsPathRooted(folder)||folder.StartsWith(@"\\")||!Directory.Exists(folder)||Data.Link(folder))yield break;
-        foreach(var name in new[]{"preview.png","preview.jpg","preview.jpeg","mod_image.png","mod_image.jpg","mod_image.jpeg"}){
-            var file=Path.Combine(folder,name);
+        foreach(var name in new[]{"preview","mod_image","cover","workshop_preview","thumbnail"})
+        foreach(var extension in new[]{".png",".jpg",".jpeg"}){
+            var file=Path.Combine(folder,name+extension);
             if(File.Exists(file)&&!Data.Link(file)&&new FileInfo(file).Length<=8388608)yield return file;
         }
     }
-    BitmapImage Cover(List<Mod> group){
-        if(group==null||readOnly)return null;
-        string file;
+    BitmapImage LocalPicture(Mod m){
+        if(m==null||m.Pair||string.IsNullOrEmpty(m.File))return null;
         try{
-            if(covers.TryGetValue(CoverKey(group),out file))return Picture(file);
-            var owner=group.FirstOrDefault(IsBody);
-            foreach(var image in Sidecars(owner)){
-                try{return Picture(image);}catch(Exception){}
+            var folder=Path.GetDirectoryName(m.File);
+            var files=Sidecars(folder);
+            if(WorkshopCovers.ValidId(m.Workshop)&&!string.IsNullOrEmpty(p.Workshop)){
+                var root=Path.Combine(p.Workshop,m.Workshop);
+                if(!Data.Same(root,folder)&&Data.Under(m.File,root))files=files.Concat(Sidecars(root));
+            }
+            foreach(var file in files){
+                try{var photo=Picture(file);if(photo!=null)return photo;}catch(Exception){}
             }
         }catch(Exception){}
         return null;
     }
-    void OfferPreview(DockPanel head,Mod m){
-        if(readOnly||m.Pair)return;
+    BitmapImage CachedPicture(Mod m){
+        if(m==null||m.Pair||!WorkshopCovers.ValidId(m.Workshop))return null;
         try{
-            if(!Sidecars(m).Any())return;
-            var view=ButtonOf(Icon("\uEB9F",Muted,16),()=>{
-                foreach(var file in Sidecars(m)){
-                    BitmapImage photo;
-                    try{photo=Picture(file);}catch(Exception){continue;}
-                    if(photo!=null){ViewCover(photo,m.Name+" · 模组自带封面");return;}
-                }
-                Info("无法显示封面","文件可能已更新，或格式不受支持。");
-            });
-            view.Padding=new Thickness(8,6,8,6);view.ToolTip="查看模组自带封面";
-            DockIn(head,view,Dock.Left);
-        }catch(IOException){}catch(UnauthorizedAccessException){}
+            string file=WorkshopCovers.CacheFile(home,m.Workshop);
+            if(File.Exists(file)&&!Data.Link(Path.GetDirectoryName(file))&&!Data.Link(file)&&new FileInfo(file).Length<=8388608)
+                return Picture(file);
+        }catch(Exception){}
+        return null;
+    }
+    BitmapImage ModPicture(Mod m,out string origin){
+        origin="模组自带封面";
+        if(readOnly)return null;
+        var image=LocalPicture(m);
+        if(image!=null)return image;
+        origin="Steam 工坊项目封面";
+        return CachedPicture(m);
+    }
+    BitmapImage Cover(List<Mod> group){
+        string origin;return Cover(group,out origin);
+    }
+    BitmapImage Cover(List<Mod> group,out string origin){
+        origin="自选图片";
+        if(group==null||readOnly)return null;
+        string file;
+        if(covers.TryGetValue(CoverKey(group),out file)){
+            try{return Picture(file);}catch(Exception){return null;}
+        }
+        return ModPicture(group.FirstOrDefault(IsBody),out origin);
+    }
+    void OfferPreview(DockPanel head,Mod m){
+        string origin;
+        var photo=ModPicture(m,out origin);
+        if(photo==null)return;
+        var thumb=Thumbnail(photo);thumb.Width=50;thumb.Height=36;thumb.Margin=new Thickness(3,0,0,0);
+        var view=ButtonOf(thumb,()=>ViewCover(photo,m.Name+" · "+origin));
+        view.Padding=new Thickness(0);view.ToolTip=origin+" · 点击放大";
+        DockIn(head,view,Dock.Left);
     }
     void ChooseCover(List<Mod> group){
         if(coverError!=null){Info("预览图设置无法读取",coverError);return;}
@@ -120,8 +146,8 @@ public partial class Manager {
         frame.Children.Add(art);frame.Children.Add(content);return frame;
     }
     static Color ColorsFrom(string hex){return (Color)ColorConverter.ConvertFromString(hex);}
-    void ViewCover(BitmapImage image,string title){
-        var viewer=new Window{Owner=win,Title=title,Background=Ink("#10141A"),WindowStartupLocation=WindowStartupLocation.CenterOwner,
+    void ViewCover(BitmapImage image,string title,Window owner=null){
+        var viewer=new Window{Owner=owner??win,Title=title,Background=Ink("#10141A"),WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=Math.Min(win.ActualWidth*.85,1050),Height=Math.Min(win.ActualHeight*.9,850),ShowInTaskbar=false};
         viewer.Content=new Image{Source=image,Stretch=Stretch.Uniform};
         viewer.KeyDown+=(s,e)=>{if(e.Key==System.Windows.Input.Key.Escape)viewer.Close();};

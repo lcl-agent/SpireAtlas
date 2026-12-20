@@ -11,6 +11,7 @@ public partial class Manager {
     sealed class Page {
         public string Key,Facet,Search,Filter,Sort,Title;
         public string[] Selection;
+        public string[] Folded,FilteredFolds;
         public double ListOffset,DetailOffset,NavOffset,StudioOffset;
     }
     readonly List<Page> past=new List<Page>(),future=new List<Page>();
@@ -24,6 +25,7 @@ public partial class Manager {
         var sc=ChildScroll(rows);
         return new Page{Key=section,Facet=p.Facet,Search=query.Text,Filter=filter,Sort=p.Sort,Title=Txt("Title").Text,
             Selection=hiddenSelection??Selected.Select(RowKey).ToArray(),ListOffset=sc==null?0:sc.VerticalOffset,
+            Folded=foldedGroups.ToArray(),FilteredFolds=filteredFolds.ToArray(),
             DetailOffset=Find<ScrollViewer>("DetailScroll").VerticalOffset,NavOffset=Find<ScrollViewer>("NavScroll").VerticalOffset,
             StudioOffset=Find<ScrollViewer>("StudioScroll").VerticalOffset};
     }
@@ -38,7 +40,7 @@ public partial class Manager {
     }
     static string FacetOf(string key,string fallback){
         if(key.StartsWith("t:"))return "用途";
-        if(key.StartsWith("c:")||key=="none")return "自定义";
+        if(key.StartsWith("c:")||key.StartsWith("b:")||key=="none")return "自定义";
         return fallback;
     }
     void NavigationState(){
@@ -61,13 +63,16 @@ public partial class Manager {
     }
     void Visit(Page page,string message=""){
         hiddenSelection=null;drawing=true;section=page.Key;p.Facet=page.Facet;p.Sort=page.Sort;filter=page.Filter;
+        foldedGroups.Clear();filteredFolds.Clear();
+        if(page.Folded!=null)foldedGroups.UnionWith(page.Folded);
+        if(page.FilteredFolds!=null)filteredFolds.UnionWith(page.FilteredFolds);
         if(section=="studio"||section=="all")p.Start=section;
         if(section.StartsWith("c:")&&section.Contains("/"))p.Closed.Remove(section.Substring(2).Split('/')[0]);
         query.Text=page.Search;
         rows.UnselectAll();Draw(message);
         if(page.Selection!=null&&!IsDashboard){
             drawing=true;rows.UnselectAll();
-            foreach(ListBoxItem row in rows.Items)if(page.Selection.Contains(RowKey((Mod)row.Tag),StringComparer.OrdinalIgnoreCase))row.IsSelected=true;
+            foreach(ListBoxItem row in rows.Items)if(page.Selection.Contains(RowKey((Mod)row.Tag),StringComparer.OrdinalIgnoreCase))rows.SelectedItems.Add(row);
             if(rows.SelectedItems.Count<page.Selection.Length)hiddenSelection=page.Selection;
             if(rows.SelectedIndex<0&&page.Selection.Length>0&&shown.Count>0)rows.SelectedIndex=0;
             drawing=false;Details();

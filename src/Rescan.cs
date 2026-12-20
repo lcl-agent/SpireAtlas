@@ -4,7 +4,10 @@ using System.Linq;
 namespace Spire {
 public partial class Manager {
     static string RowKey(Mod m){return m.RowKey;}
-    void Refresh(){Rescan(false);}
+    void Refresh(){
+        coverAttempts.Clear();missingCovers=0;
+        if(Rescan(false)&&!IsDashboard)InspectWorkshopCover();
+    }
     bool Rescan(bool beforeWrite,Catalog automatic=null){
         if(File.Exists(tx.Pending)){if(automatic==null)Review();return false;}
         bool live=automatic!=null;

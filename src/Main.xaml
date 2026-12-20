@@ -53,7 +53,18 @@
   <Style TargetType="Button" x:Key="Icon" BasedOn="{StaticResource Plain}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/><Setter Property="Width" Value="38"/></Style>
   <Style TargetType="Button" x:Key="Gold" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="#EFC686"/><Setter Property="Foreground" Value="#241E17"/><Setter Property="FontWeight" Value="Bold"/></Style>
   <Style TargetType="TextBox"><Setter Property="Foreground" Value="#F4F5F8"/><Setter Property="CaretBrush" Value="#EAC487"/><Setter Property="Padding" Value="10,8"/><Setter Property="Background" Value="#10141A"/><Setter Property="BorderBrush" Value="#3D4654"/><Setter Property="SelectionBrush" Value="#A17D46"/></Style>
-  <Style TargetType="ScrollBar"><Setter Property="Width" Value="6"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar"><Track Name="PART_Track" IsDirectionReversed="True"><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Margin="1" Background="#384351" CornerRadius="4"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track></ControlTemplate></Setter.Value></Setter></Style>
+  <Style TargetType="ScrollBar">
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+    <Track Name="PART_Track" IsDirectionReversed="True"><Track.Thumb>
+     <Thumb><Thumb.Template><ControlTemplate TargetType="Thumb">
+      <Grid Background="Transparent"><Border Name="Grip" Width="5" Margin="0,2" Background="#465160" CornerRadius="3"/></Grid>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#8292A6"/><Setter TargetName="Grip" Property="Width" Value="8"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate></Thumb.Template></Thumb>
+    </Track.Thumb></Track>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
   <Style TargetType="ListBoxItem">
    <Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Foreground" Value="#E8EDF4"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
@@ -131,10 +142,13 @@
       <TextBlock Name="ProductCaption" Margin="1,5,0,0" Foreground="#E8DBCD" FontSize="12"/>
      </StackPanel>
     </Grid>
-    <DockPanel Grid.Row="1">
-     <StackPanel Name="MainNav" DockPanel.Dock="Top" Margin="12,2,12,5"/>
-     <ScrollViewer Name="NavScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Nav" Margin="12,2,8,12"/></ScrollViewer>
-    </DockPanel>
+    <ScrollViewer Grid.Row="1" Name="NavScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Margin="12,2,9,12">
+      <StackPanel Name="MainNav"/>
+      <Border Name="NavDivider" Height="1" Background="#343C48" Margin="6,10,6,7"/>
+      <StackPanel Name="Nav"/>
+     </StackPanel>
+    </ScrollViewer>
     <DockPanel Grid.Row="2" Margin="12,8"><Button Name="Settings" Style="{StaticResource Plain}" AutomationProperties.Name="设置"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,9,0"/><TextBlock Text="设置"/></StackPanel></Button><TextBlock Name="GameVer" Foreground="#929DAC" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0" FontSize="12"/></DockPanel>
    </Grid>
   </Border>
@@ -182,9 +196,25 @@
    <DockPanel Name="LibraryStats" Grid.Row="1">
     <Button Name="Batch" Style="{StaticResource Plain}" Content="批量操作  ▾" DockPanel.Dock="Right"/>
     <Button Name="SelectAll" Style="{StaticResource Plain}" Content="全选" DockPanel.Dock="Right"/>
+    <Button Name="ScanPacks" Style="{StaticResource Plain}" Content="检查资源" DockPanel.Dock="Right" ToolTip="检查所有计划启用的模组，找出可能互相覆盖的资源"/>
     <TextBlock Name="Stats" FontSize="12" VerticalAlignment="Center" Foreground="#A5B1C2" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
-   <ListBox Name="Rows" Grid.Row="2" Background="Transparent" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.ScrollUnit="Pixel"/>
+   <ListBox Name="Rows" Grid.Row="2" Background="Transparent" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel">
+    <ListBox.GroupStyle>
+     <GroupStyle HidesIfEmpty="False">
+      <GroupStyle.ContainerStyle>
+       <Style TargetType="GroupItem">
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="GroupItem">
+         <StackPanel>
+          <ContentPresenter Content="{Binding Name.Header}"/>
+          <ItemsPresenter/>
+         </StackPanel>
+        </ControlTemplate></Setter.Value></Setter>
+       </Style>
+      </GroupStyle.ContainerStyle>
+     </GroupStyle>
+    </ListBox.GroupStyle>
+   </ListBox>
    <StackPanel Grid.Row="2" Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="340">
     <TextBlock Name="EmptyText" TextAlignment="Center" FontWeight="Bold" FontSize="18"/>
     <TextBlock Name="EmptyHint" Foreground="#AEB9C8" TextAlignment="Center" TextWrapping="Wrap" Margin="0,10,0,16"/>

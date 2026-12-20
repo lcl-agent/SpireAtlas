@@ -147,7 +147,7 @@ public partial class Manager {
     }
     string RoleLabel(Mod m){
         if(IsBody(m))return "外观主体";
-        return Linked(m)&&All.Any(b=>b.Bundle==m.Bundle&&IsBody(b)&&(HeroOf(m)==""||HeroOf(b)==HeroOf(m)))?"跟随套装":"独立切换";
+        return !CandidateMode&&Linked(m)&&All.Any(b=>b.Bundle==m.Bundle&&IsBody(b)&&(HeroOf(m)==""||HeroOf(b)==HeroOf(m)))?"随外观联动":"独立切换";
     }
     void InspectRecognition(Mod m){
         string msg=Explain(m)+(m.Profile==null?"":"\n\n"+m.Profile.Details())+"\n\n角色和搭配决定换装范围。用途只影响分类，自定义分组只用于整理。\n";

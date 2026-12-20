@@ -55,7 +55,17 @@ public partial class Manager {
         Checks.Test(chosen.Contains(card)&&!card.On,"disabled component in selected bundle");
         SelectLook("储君",chosen);
         Checks.Test(!north.On&&south.On&&!card.On&&tool.On&&utility.On&&Dirty.Count==1,"remove one candidate without touching other bodies, components or utilities");
-        SelectLook("储君",chosen);
+        foreach(var set in Outfits("储君"))covers[CoverKey(set)]=Path.GetFullPath(@"tests\switcher-editor.png");
+        var photos=Photos(Outfits("储君"));
+        Checks.Test(photos.Count==2&&photos.First().Group.Contains(south),"gallery keeps inactive outfits with active covers first");
+        var viewer=Gallery("储君",photos,photos.First());
+        viewer.WindowStartupLocation=WindowStartupLocation.Manual;viewer.Left=-24000;viewer.Top=-24000;viewer.Show();
+        ShotWindow(viewer,"compare",884,520);
+        var pair=((DockPanel)viewer.Content).Children.OfType<System.Windows.Controls.Primitives.UniformGrid>().Single();
+        Checks.Test(pair.Children.Count==2&&!north.On&&south.On&&!card.On&&Dirty.Count==1,"comparing both covers leaves the plan intact");
+        var actions=((DockPanel)((Border)pair.Children[1]).Child).Children.OfType<DockPanel>().Last();
+        actions.Children.OfType<Button>().Single(b=>"加入候选".Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        covers.Clear();
         Checks.Test(north.On&&south.On&&!card.On&&Dirty.Count==0,"add without switching competitors or card art");
         StepPlan(-1);Checks.Test(!north.On&&south.On,"candidate change is undoable");StepPlan(1);
         SelectLook("储君",null);Checks.Test(!Dirty.Any(),"in-game vanilla choice never disables every candidate");
@@ -91,6 +101,43 @@ public partial class Manager {
         Checks.Test(plan.Switcher()==null&&!plan.EarlySkins(SkinOrderTarget).Any(),"disabled selector does not influence load order");
         win.Close();
     }
+    void CheckResourceReport(){
+        var result=ResourceScan.Run(All.Where(m=>m.On),System.Threading.CancellationToken.None);
+        var group=result.Groups.Single();
+        Checks.Test(ScanHeadline(result).Contains("可能互相覆盖")&&!group.Impact.Contains("卡面")&&group.UnconfirmedImpact.Contains("卡面")&&group.UnconfirmedImpact.Contains("储君"),
+            "resource report names likely effects without asserting the winner");
+        var empty=new ResourceScan();
+        Checks.Test(ScanHeadline(empty).Contains("没有可检查"),"no packs is distinct from a clean result");
+        empty.Packs=1;empty.Metadata.Add("引擎测试");
+        Checks.Test(ScanHeadline(empty).Contains("未发现"),"metadata alone is not a user-facing conflict");
+        empty.Skipped.Add("无法读取");
+        Checks.Test(ScanHeadline(empty).Contains("未完成"),"unreadable packs prevent clean assurance");
+        var indirect=new ResourceScan.Overlap{Unknown=1,UnconfirmedImpact="图标"};
+        indirect.Mods.AddRange(group.Mods);indirect.Paths.Add("导入路径重合 · icons/item.png");
+        empty.Groups.Add(indirect);
+        Checks.Test(ScanHeadline(empty).Contains("待确认"),"indirect paths never claim files differ");
+        for(int n=1;n<=45;n++)group.Paths.Add("摘要不足 · fixture/"+n+".png");
+        group.Unknown+=45;
+        var report=ResourceWindow(result);
+        report.WindowStartupLocation=WindowStartupLocation.Manual;report.Left=-24000;report.Top=-24000;report.Show();
+        ShotWindow(report,"resource-overlap",725,510);
+        var root=(DockPanel)report.Content;
+        var list=(StackPanel)root.Children.OfType<ScrollViewer>().Single().Content;
+        var buttons=((DockPanel)root.Children[0]).Children.OfType<Button>();
+        var block=(StackPanel)((Border)list.Children[1]).Child;
+        var paths=((DockPanel)block.Children[0]).Children.OfType<Button>().Single();
+        paths.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var next=list.Children.OfType<StackPanel>().Single().Children.OfType<Button>().Last();
+        next.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(list.Children.OfType<TextBox>().Single().Text.Contains("fixture/45.png"),"full paths remain accessible after first page");
+        list.Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        buttons.Single(b=>"检查详情".Equals(b.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(list.Children.OfType<TextBox>().Single().Text.Contains("索引"),"technical scan counts available separately");
+        list.Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var back=(StackPanel)((Border)list.Children[1]).Child;
+        back.Children.OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(Selected.Single()==group.Mods[0]&&!report.IsVisible&&Dirty.Count==0,"direct mod link leaves switches intact");
+    }
     internal void ProfileChecks(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
         var row=All.Single(m=>m.Id=="Example");
@@ -102,6 +149,7 @@ public partial class Manager {
         timer.Tick+=(s,e)=>{if(row.Profile!=null&&companion.Profile!=null||DateTime.UtcNow>deadline)frame.Continue=false;};
         timer.Start();System.Windows.Threading.Dispatcher.PushFrame(frame);timer.Stop();
         Checks.Test(row.Profile!=null&&companion.Profile!=null,"background index result published on visible catalog");
+        CheckResourceReport();
         Checks.Test(HeroOf(row)=="储君"&&IsBody(row)&&Purpose(row)=="角色外观","opaque package classified by skeleton");
         Checks.Test(Purpose(companion)=="角色外观"&&IsBody(companion)&&companion.Profile.Kind=="卡牌插画","code skin with portraits keeps its body role");
         Checks.Test(Purpose(helper)=="便捷工具"&&!IsBody(helper)&&Report().Contains("候选外观"),"in-game skin tool gives contextual advice");
@@ -121,6 +169,7 @@ public partial class Manager {
         Checks.Test(Cover(group)==null&&File.Exists(cover),"hiding cover leaves original in place");
         covers.Remove(CoverKey(group));File.Delete(cover);
         Checks.Test(Cover(group)==null,"sidecar is not locked or used after removal");
+        CheckCoverCache(group,row);
         p.Heroes[row.Id]="";p.Body[row.Id]=false;p.Kinds[row.Id]="便捷工具";Reclassify();
         Checks.Test(HeroOf(row)==""&&!IsBody(row)&&Purpose(row)=="便捷工具"&&Dirty.Count==0,"manual decisions outrank resource evidence");
         var before=cat;
@@ -134,6 +183,39 @@ public partial class Manager {
         PrepareProfiles(after);
         Checks.Test(after.All.Single(x=>x.Id==row.Id).Profile==null&&after.All.Single(x=>x.Id==companion.Id).Profile!=null,"invalidate only changed resource observations");
         win.Close();
+    }
+    void CheckCoverCache(List<Mod> group,Mod row){
+        const string id="12345678901234",url="https://images.steamusercontent.com/ugc/123/abc/";
+        var old=row.Workshop;row.Workshop=id;
+        var key=CoverKey(group);
+        var item=new {publishedfileid=id,consumer_app_id=2868840,result=1,preview_url=url};
+        string json=Data.Json().Serialize(new {response=new {publishedfiledetails=new[]{item}}});
+        Checks.Test(WorkshopCovers.Parse(json,new[]{id})[id]==url&&
+            WorkshopCovers.Parse(json,new[]{"123"}).Count==0&&WorkshopCovers.Parse(json.Replace("2868840","42"),new[]{id}).Count==0,
+            "only exact workshop items for this game can supply previews");
+        Checks.Test(!WorkshopCovers.Allowed(url.Replace(".com/",".com.example.org/"))&&!WorkshopCovers.Allowed(url.Replace("https","http"))&&
+            !WorkshopCovers.ValidId("../123")&&!WorkshopCovers.ValidId("0")&&!WorkshopCovers.ValidId("123\n"),"preview host and numeric file names are restricted");
+        Checks.Test(PendingCovers().Contains(id),"a missing workshop cover is eligible for download");
+        var bytes=File.ReadAllBytes(@"tests\resource-test.png");
+        WorkshopCovers.Store(home,id,bytes);
+        string source;
+        var image=Cover(group,out source);
+        Checks.Test(image!=null&&image.PixelWidth<=1024&&source.Contains("Steam")&&!PendingCovers().Contains(id),"validated cache is reused without another download");
+        string target=WorkshopCovers.CacheFile(home,id);
+        File.SetLastWriteTimeUtc(target,DateTime.UtcNow.AddDays(-8));coverAttempts.Clear();
+        Checks.Test(PendingCovers().Contains(id)&&Cover(group)!=null,"stale picture remains visible while eligible for refresh");
+        bool refused=false;
+        try{WorkshopCovers.Store(home,id,new byte[10]);}catch(InvalidDataException){refused=true;}
+        Checks.Test(refused&&Cover(group)!=null,"invalid replacement preserves cached artwork");
+        var sidecar=Path.Combine(Path.GetDirectoryName(row.File),"thumbnail.png");
+        File.WriteAllBytes(sidecar,bytes);
+        Checks.Test(Cover(group,out source)!=null&&source.Contains("自带")&&!PendingCovers().Contains(id),"local thumbnail outranks stale Steam preview");
+        File.Delete(sidecar);
+        covers[key]=Path.GetFullPath(@"tests\resource-test.png");
+        Checks.Test(Cover(group,out source)!=null&&source=="自选图片"&&!PendingCovers().Contains(id),"custom art outranks Steam preview");
+        covers[key]="";
+        Checks.Test(Cover(group)==null&&!PendingCovers().Contains(id),"hidden Steam cover stays hidden without refetching");
+        covers.Remove(key);row.Workshop=old;
     }
     void Shot(string name,int w,int h){
         ShotWindow(win,name,w,h);
@@ -614,11 +696,41 @@ public partial class Manager {
         Checks.Test(HeroOf(cursorMod)=="骨妹"&&Explain(cursorMod).Contains("唯一主体")&&cursorMod.Bundle=="","unambiguous workshop hero without auto-linking");
         Checks.Test(IsBody(multi)&&HeroOf(multi)==""&&!Outfits("静默猎手").SelectMany(g=>g).Contains(multi),"ambiguous hero left unassigned");
         Checks.Test(!OutfitPlan(Outfits("骨妹"),null).ContainsKey(cursorMod)&&cursorMod.On,"independent component keeps its switch");
+        var autoGroup=Outfits("骨妹").Single();
+        var parts=OutfitParts(autoGroup);
+        Checks.Test(parts.Count==3&&parts.Contains(cursorMod)&&!parts.Contains(patch)&&autoGroup.Count==1,
+            "workshop parts appear beside one body without editing bundle membership");
+        var host=new StackPanel();PartList(host,autoGroup,parts);
+        var panel=(StackPanel)host.Children[1];
+        Checks.Test(panel.Visibility==Visibility.Collapsed,"components start folded");
+        ((Button)host.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(panel.Visibility==Visibility.Visible&&!Dirty.Any(),"expanding parts is read only");
+        ((DockPanel)panel.Children[0]).Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(!skin.On&&parts.All(m=>m.On)&&Dirty.Count==2&&p.bundles.Count==0,"all parts action leaves body and preferences untouched");
+        StepPlan(-1);
+        Checks.Test(!Dirty.Any()&&cursorMod.On,"all parts undo in one step");
+        expandedParts.Clear();FocusMod(cursorMod);
+        Stack("Details").Children.OfType<Button>().Single(x=>"查看骨妹外观与配件   ›".Equals(x.Content)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(section=="edit:骨妹"&&expandedParts.Contains(skin.RowKey)&&Dirty.Count==0,"project shortcut opens its matching parts without switching");
+        Browse(false);
+        Checks.Test(Selected.Single()==cursorMod,"back returns to the selected component");
+        p.Heroes[cursorMod.Id]="铁甲战士";Reclassify();
+        Checks.Test(OutfitParts(autoGroup).Count==0,"conflicting character evidence prevents automatic grouping");
+        p.Heroes.Remove(cursorMod.Id);p.Body[cursorMod.Id]=true;Reclassify();
+        Checks.Test(OutfitParts(autoGroup).Count==0,"multiple bodies never claim each other's parts");
+        p.Body.Remove(cursorMod.Id);Reclassify();
         p.cats["Common"]="角色外观/储君";p.cats[cloud.Id]="任意分组";
         p.bundles[skin.Id]=p.bundles[cursorMod.Id]=p.bundles[patch.Id]="玫瑰";
         Edited();
         Checks.Test(!IsBody(find("Common"))&&HeroOf(find("Common"))==""&&IsBody(cloud),"custom groups cannot rewire outfits");
         Checks.Test(!Report().Contains("骨妹 同时")&&Outfits("骨妹").Single().Count==3&&!HasActiveBody(Outfits("骨妹").Single()),"only cursor enabled does not select body");
+        var combined=OutfitParts(Outfits("骨妹").Single());
+        Checks.Test(combined.Count==4&&combined.Distinct().Count()==4,"manual and detected parts shown once");
+        Checks.Test(!Stack("Nav").Children.OfType<Button>().Any(x=>"b:玫瑰".Equals(x.Tag)),"purpose navigation omits manual sets");
+        ClickFacet("自定义");
+        Stack("Nav").Children.OfType<Button>().First(x=>x.Content is string&&x.Content.ToString().Contains("手动套装")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(LibraryLink("b:玫瑰")!=null&&p.bundles.Count==3,"manual collections remain available under my groups");
+        ClickFacet("用途");
         OutfitMenu("骨妹");Shot("recognized-components",1000,660);
         p.Heroes[cursorMod.Id]="";p.Body[skin.Id]=false;Edited();
         Checks.Test(HeroOf(cursorMod)==""&&!IsBody(skin)&&Outfits("骨妹").Count==0,"manual common and component override inference");
@@ -717,6 +829,13 @@ public partial class Manager {
         var last=(ListBoxItem)rows.Items[end];
         Checks.Test(first.Content!=null&&last.Content==null,"library defers offscreen controls");
         var scroll=ChildScroll(rows);
+        var content=(DockPanel)first.Content;
+        var toggle=content.Children.OfType<Button>().First();
+        ((StackPanel)content.Children[content.Children.Count-1]).Children.OfType<TextBlock>().First().Text=new string('外',90);
+        win.Width=1500;win.UpdateLayout();win.Width=960;win.UpdateLayout();
+        var right=toggle.TranslatePoint(new Point(toggle.ActualWidth,0),scroll).X;
+        Checks.Test(toggle.ActualWidth>40&&right<=scroll.ViewportWidth&&right>scroll.ViewportWidth-24,
+            "long library keeps the full switch visible when narrowed to minimum width");
         rows.SelectedIndex=end;rows.ScrollIntoView(last);win.UpdateLayout();
         var offset=scroll.VerticalOffset;
         Checks.Test(last.Content!=null&&last.ActualHeight==first.ActualHeight&&offset>0,"last row materializes with normal layout");
@@ -728,7 +847,57 @@ public partial class Manager {
         Checks.Test(shown.Count==1&&shown[0].Id=="Sample000"&&scroll.VerticalOffset==0,"search resets virtual scroll");
         query.Clear();win.UpdateLayout();
         Checks.Test(shown.Count==All.Count&&scroll.VerticalOffset==0&&((ListBoxItem)rows.Items[0]).Content!=null,"clearing search restores first page");
+        CheckLibraryGroups();
         win.Close();
+    }
+    void CheckLibraryGroups(){
+        p.categories["工具"]=new List<string>{"AI","简单工具","空组"};
+        var ordered=All.OrderBy(m=>m.Id).ToArray();
+        for(int i=0;i<ordered.Length;i++){
+            var m=ordered[i];
+            p.cats[m.Id]=i<60?"工具/AI":i<110?"工具/简单工具":"工具";
+            m.Decorate(p);
+        }
+        p.Closed.Add("工具");
+        Navigate("c:工具");win.UpdateLayout();
+        var scroll=ChildScroll(rows);
+        Checks.Test(libraryGroups.Select(g=>g.Key).SequenceEqual(new[]{"工具/AI","工具/简单工具","工具/空组","工具"})&&
+            shown.Count==120&&shown.Distinct().Count()==120&&shown.Take(60).All(m=>m.Category=="工具/AI"),
+            "parent lists children in sidebar order, then direct mods exactly once");
+        Checks.Test(libraryGroups[0].Header.ActualWidth>300&&((ListBoxItem)rows.Items[119]).Content==null,
+            "group headers are visible while distant rows stay virtualized");
+        Action<int> toggle=i=>{
+            libraryGroups[i].Header.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));win.UpdateLayout();
+        };
+        rows.SelectAll();toggle(0);
+        Checks.Test(p.Closed.Contains("工具")&&shown.Count==60&&Selected.Count==60&&Selected.All(m=>m.Category!="工具/AI"),
+            "folding removes hidden mods from selection independent of sidebar ("+shown.Count+" visible, "+Selected.Count+" selected)");
+        rows.UnselectAll();Btn("SelectAll").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(Selected.Count==60&&Selected.All(shown.Contains),"select all targets only expanded rows");
+        AnswerDialog(false);ChooseCommand(GroupMenu("c:工具"),"停用组内 120 项");
+        Checks.Test(!Dirty.Any(),"whole parent asks before editing collapsed children");
+        rows.SelectedIndex=4;var selected=Selected.Single();
+        Navigate("c:工具/AI");
+        Checks.Test(libraryGroups.Count==0&&shown.Count==60,"direct child opens a plain list");
+        Browse(false);win.UpdateLayout();
+        Checks.Test(shown.Count==60&&Selected.Single()==selected&&foldedGroups.Contains("工具/AI"),
+            "back restores parent folds and selection");
+        query.Text="Sample000";win.UpdateLayout();
+        Checks.Test(libraryGroups.Count==1&&shown.Single().Id=="Sample000","search temporarily reveals matches inside a folded group");
+        query.Text="no-such-mod";win.UpdateLayout();
+        Checks.Test(libraryGroups.Count==0&&Stack("Empty").IsVisible,"empty search has no blank groups");
+        query.Clear();win.UpdateLayout();
+        Checks.Test(shown.Count==60&&libraryGroups.Count==4&&!libraryGroups[2].Header.IsEnabled,"clearing search restores folds and empty child headers");
+        toggle(1);toggle(3);
+        Checks.Test(shown.Count==0&&Selected.Count==0&&!Stack("Empty").IsVisible&&libraryGroups.All(g=>g.Header.ActualHeight>0),
+            "fully folded groups remain reachable and clear stale selection");
+        toggle(0);
+        Checks.Test(shown.Count==60&&rows.Items.Count==60&&Selected.Single().Category=="工具/AI","reopening restores only the chosen child");
+        rows.SelectedIndex=59;rows.ScrollIntoView(rows.SelectedItem);win.UpdateLayout();
+        Checks.Test(scroll.VerticalOffset>0&&((ListBoxItem)rows.SelectedItem).Content!=null,"grouped list reaches last visible mod");
+        SetMods(Selected,false);win.UpdateLayout();
+        Checks.Test(Dirty.Count==1&&shown.Count==60&&Selected.Single()==Dirty.Single(),"redraw preserves expanded rows and switch selection");
+        StepPlan(-1);Navigate("all");
     }
     internal void CheckSetup(){
         win.ShowInTaskbar=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-24000;win.Top=-24000;win.Show();
@@ -759,10 +928,12 @@ public partial class Manager {
         Checks.Test(win.Title==Product.Title+" "+Product.Version&&Txt("ProductName").Text==Product.Name&&
             Txt("ProductCaption").Text.Contains(Product.Version),"product identity matches the window and sidebar");
         Checks.Test(p.Facet=="用途","legacy hero filters fall back to library purposes");
+        win.Height=580;
         var nav=Find<ScrollViewer>("NavScroll");win.UpdateLayout();
         var beforeScroll=Stack("MainNav").TranslatePoint(new Point(),win);
         nav.ScrollToBottom();win.UpdateLayout();
-        Checks.Test(Stack("MainNav").TranslatePoint(new Point(),win)==beforeScroll,"main navigation stays pinned");
+        Checks.Test(nav.VerticalOffset>0&&Stack("MainNav").TranslatePoint(new Point(),win).Y<beforeScroll.Y,
+            "primary navigation and categories scroll as one column");
         nav.ScrollToTop();
         CheckSidebar();
         OrderDemo(false);
@@ -780,6 +951,9 @@ public partial class Manager {
         Btn("Settings").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Checks.Test(InSettings&&IsDashboard&&shown.Count==0&&section=="settings","settings opens on paths");
         Shot("settings",1200,760);
+        var coverOption=(StackPanel)((Border)Stack("Looks").Children[2]).Child;
+        coverOption.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Checks.Test(Prefs.Load(home).OfflineCovers&&Dirty.Single()==selectedMod,"local-only covers preference survives save and preserves planned switches");
         var tabs=(StackPanel)Stack("StudioTop").Children[0];
         ((Button)tabs.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Checks.Test(section=="settings-updates"&&!Btn("Launch").IsVisible,"settings tabs separate update controls from play");
@@ -907,7 +1081,7 @@ public static class Checks {
         var scan=ResourceScan.Run(cat.All,token);
         Test(scan.Groups.Count==1&&scan.Groups[0].Mods.Count==2&&scan.Conflicts.Count==3,"overlap group deduplicates owners and ignores self-collisions");
         Test(scan.Groups[0].Different==1&&scan.Groups[0].Unknown==2,"indirect paths are hints, not known differences");
-        Test(scan.Conflicts.All(x=>!x.Contains("local.tres"))&&scan.Summary(false).Contains("3 条潜在覆盖"),"summary reports logical paths only");
+        Test(scan.Conflicts.All(x=>!x.Contains("local.tres"))&&scan.Summary().Contains("3 条潜在覆盖"),"summary reports logical paths only");
         new Manager(dir,false).ProfileChecks();
     }
     [STAThread] public static int Main(string[] args){

@@ -29,7 +29,7 @@ public partial class Manager {
     }
     bool HasActiveBody(List<Mod> group){return group.Any(m=>m.On&&IsBody(m));}
     void SetBody(Mod m){
-        var s=Pick("搭配规则",new[]{"外观主体","跟随套装或独立切换","自动识别"},Explain(m)+"\n\n外观主体决定可选搭配。跟随套装的组件随主体切换，独立组件可自由混搭。");
+        var s=Pick("搭配规则",new[]{"外观主体","配件","自动识别"},Explain(m)+"\n\n主体会出现在外观列表中。配件可以单独开关，手动联动规则保留。");
         if(s==null)return;
         if(s=="自动识别")p.Body.Remove(m.Id);else p.Body[m.Id]=s=="外观主体";
         Edited();
@@ -60,7 +60,7 @@ public partial class Manager {
         var cards=Stack("Looks");cards.Children.Clear();
         var box=Stack("Details");box.Children.Clear();
         bool candidates=CandidateMode;
-        var prompt=Wrap(candidates?"管理已启用的外观候选，在游戏内选择实际皮肤。":"选择角色搭配外观、卡面和特效。所有改动都可以先预览。",Muted);
+        var prompt=Wrap("点封面看大图或对比，点角色调整搭配。"+(candidates?"实际皮肤在游戏内选择。":""),Muted);
         prompt.Margin=new Thickness(0,0,0,14);top.Children.Add(prompt);
         for(int i=0;i<Heroes.Length;i++){
             var hero=Heroes[i];var color=Colors[i];
@@ -75,9 +75,27 @@ public partial class Manager {
             choose.Foreground=Ink(color);choose.Background=Ink("#18"+color.Substring(1));choose.Padding=new Thickness(13,6,13,6);
             if(editable)side.Children.Add(choose);
             var more=ButtonOf("相关模组  "+related.Count,()=>Navigate("h:"+hero));more.FontSize=12;more.Foreground=Ink(Muted);more.Padding=new Thickness(6,6,6,2);if(related.Count>0)side.Children.Add(more);
-            var picture=!candidates&&on.Count==1&&HasActiveBody(on[0])?Cover(on[0]):null;
-            if(picture!=null)side.Background=Ink("#D5191E26");
             DockIn(row,side,Dock.Right);
+            var photos=Photos(outfits);
+            if(photos.Count>0){
+                var strip=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center};
+                foreach(var photo in photos.Take(4)){
+                    var button=PhotoButton(hero,photos,photo);
+                    var thumb=(Border)button.Content;
+                    thumb.Width=70;thumb.Height=62;thumb.Margin=new Thickness(0);
+                    button.Margin=new Thickness(4,0,0,0);
+                    if(HasActiveBody(photo.Group)){
+                        thumb.BorderBrush=Ink(color);thumb.BorderThickness=new Thickness(2);
+                    }
+                    strip.Children.Add(button);
+                }
+                row.SizeChanged+=(s,e)=>{
+                    int visible=Math.Max(1,(int)((e.NewSize.Width-365)/74));
+                    for(int k=0;k<strip.Children.Count;k++)
+                        strip.Children[k].Visibility=k<visible?Visibility.Visible:Visibility.Collapsed;
+                };
+                DockIn(row,strip,Dock.Right);
+            }
             var body=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
             var namebar=new DockPanel();
             DockIn(namebar,Label(hero,color,16,true),Dock.Left);
@@ -91,13 +109,13 @@ public partial class Manager {
             else if(on.Count==1&&on[0].Any(m=>!m.On))current+="  ·  部分启用";
             if(on.Count==1&&!on[0].Any(m=>IsBody(m)&&m.On))current="仅组件  ·  "+OutfitName(on[0]);
             if(candidates)current=outfits.Count==0?(related.Count==0?"尚未发现角色外观":"仅有独立组件"):
-                bodies==0?"尚未启用外观主体":"已启用 "+bodies+" 个主体    ·    游戏内选择";
+                bodies==0?"尚未启用外观主体":bodies==1?OutfitName(on.First(HasActiveBody)):bodies+" 个主体已选";
             if(related.Count==0)current="尚未安装相关模组";
             var now=Label(current,!candidates&&bodies>1&&!selector?Warn:related.Count>0?Light:Muted,14);now.Margin=new Thickness(0,7,0,0);now.ToolTip=current;body.Children.Add(now);
             DockIn(row,body,Dock.Left);
             var bg=new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#28"+color.Substring(1)),(Color)ColorConverter.ConvertFromString("#051E222B"),0);
             var card=new Border{Background=Ink("#1B2029"),CornerRadius=new CornerRadius(10),Margin=new Thickness(0,0,6,10),
-                Child=new Border{Background=bg,CornerRadius=new CornerRadius(10),Child=WithCover(row,picture)}};
+                Child=new Border{Background=bg,CornerRadius=new CornerRadius(10),Child=row}};
             if(editable){
                 card.Cursor=System.Windows.Input.Cursors.Hand;
                 card.MouseLeftButtonUp+=(s,e)=>{if(!e.Handled){e.Handled=true;OutfitMenu(hero);}};
@@ -105,7 +123,9 @@ public partial class Manager {
             cards.Children.Add(card);
         }
         box.Children.Add(Label("角色模组",Gold,17,true));
-        box.Children.Add(Wrap("点角色卡片调整搭配。点「相关模组」查看该角色的全部组件。"));
+        CoverStatus(box);
+        box.Children.Add(Wrap("描边标出已选主体。点角色可展开配件，单独调整卡面、图标和文本。"));
+        ActionButton(box,"检查资源覆盖",ScanResources);
         int shared=All.Count(m=>!assigned.Contains(m));
         if(shared>0)ActionButton(box,"通用与未指定  ·  "+shared,()=>Navigate("shared"));
         Divider(box);
@@ -128,7 +148,7 @@ public partial class Manager {
             box.Children.Add(Wrap("在模组库选中外观，展开「分类与搭配」核对角色和外观主体。",Muted,12));
         }
         Divider(box);
-        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配",(CandidateMode?"切换器启用时，点击候选只改变该主体。套装组件可分别设置，原版在游戏内选择。停用切换器后恢复单选。\n\n":"")+"首次打开会自动识别角色和外观主体。点模组详情里的「分类与搭配 → 识别依据」可查看来源或手动纠正。自定义分组不会影响换装。把需要一起切换的卡面、图标和文本加入同名套装。\n\n每套只需一个主体。不同套装视为备选外观，独立效果不会跟随切换。角色可自动识别，也可手动纠正。"));
+        ActionButton(box,"如何配置搭配",()=>Info("如何配置搭配","先选角色，再点外观。展开「配件」可单独调整卡面、图标等。同一工坊项目的主体和角色明确时，配件会自动放在一起。保存搭配可以记住这个角色的所有开关。\n\n"+(CandidateMode?"已启用 Skin Changer。点外观只切换主体，实际皮肤和原版在游戏内选择。":"切换外观会带上手动关联的配件。自动归在一起的配件仍可独立开关。")+"\n\n找不到外观时，在模组详情的「分类与搭配」中查看识别依据。分组仅用于整理。跨项目联动可在模组库多选后用「手动联动」设置。"));
     }
 }
 }

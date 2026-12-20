@@ -117,6 +117,7 @@ public partial class Manager {
         var source=cat;var mods=All.Where(m=>m.On).ToArray();
         if(mods.Any(m=>m.Pair)){Info("请先核对清单","存在未解决的双清单，暂不推断资源归属。");return;}
         scanningResources=true;
+        Btn("ScanPacks").IsEnabled=false;Btn("ScanPacks").Content="检查中…";
         try{
             Draw("正在读取 "+mods.Length+" 个模组的资源索引…");
             using(var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30))){
@@ -125,31 +126,11 @@ public partial class Manager {
                 if(source!=cat||!mods.SequenceEqual(All.Where(m=>m.On))){
                     Draw("列表已变化，请重新检查资源");return;
                 }
-                Draw();ResourceResults(scan);
+                Draw();ResourceWindow(scan).ShowDialog();
             }
         }catch(OperationCanceledException){if(!closed)Draw("扫描超时，请分批检查");}
         catch(Exception e){if(!closed)ActionError(e);}
-        finally{scanningResources=false;}
-    }
-    void ResourceResults(ResourceScan scan){
-        var advice=SkinAdvice();
-        string intro=scan.Summary(false)+(advice==""?"":"\n\n"+advice);
-        if(scan.Groups.Count==0){Info("资源覆盖检查",intro);return;}
-        var list=scan.Groups.OrderByDescending(g=>g.Different).ThenByDescending(g=>g.Paths.Count).ToList();
-        var labels=list.Select((g,i)=>(i+1)+"   "+g.Title()).ToList();
-        while(true){
-            string selected=Pick("资源覆盖  ·  "+list.Count+" 组",labels,intro+"\n\n选择一组核对路径及对应模组。");
-            if(selected==null)return;
-            var group=list[labels.IndexOf(selected)];
-            var names=group.Mods.Select((m,i)=>(i+1)+"   查看 "+m.Name+"  ·  "+(m.Workshop==""?"本地":"工坊 "+m.Workshop)).ToList();
-            string msg="摘要不同 "+group.Different+" 条    ·    待核对 "+group.Unknown+" 条\n"+
-                "同名导入映射可能指向不同内容。这里不会自动调整加载顺序或开关。\n\n"+
-                string.Join("\n",group.Paths.Take(36))+(group.Paths.Count>36?"\n仅显示前 36 条。":"");
-            string action=Pick("涉及 "+group.Mods.Count+" 个模组",names.Concat(new[]{"返回检查结果"}),msg);
-            if(action==null)return;
-            if(action=="返回检查结果")continue;
-            FocusMod(group.Mods[names.IndexOf(action)]);return;
-        }
+        finally{scanningResources=false;Btn("ScanPacks").IsEnabled=true;Btn("ScanPacks").Content="检查资源";}
     }
     void Vanilla(){
         Data.RequireClosed();

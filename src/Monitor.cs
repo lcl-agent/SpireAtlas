@@ -64,11 +64,12 @@ public partial class Manager {
         });
         win.Closed+=(s,e)=>{
             closed=true;if(profileTask!=null)profileTask.Cancel();
+            if(coverJob!=null)coverJob.Cancel();
             if(monitor!=null)monitor.Stop();
             if(watcher!=null)watcher.Dispose();
         };
         if(!useGameData||readOnly)return;
-        win.Loaded+=(s,e)=>StartMonitor();
+        win.Loaded+=(s,e)=>{StartMonitor();if(Editing||section=="studio")Details();};
         win.Activated+=(s,e)=>{if(monitor!=null)Interlocked.Increment(ref revision);};
     }
     void StartMonitor(){

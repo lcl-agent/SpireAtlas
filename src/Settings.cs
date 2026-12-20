@@ -39,6 +39,14 @@ public partial class Manager {
                 gameReady?"更改游戏目录":"选择游戏目录",()=>ChooseDirectory(true),!gameReady);
             Setting(body,"创意工坊",off?"扫描已关闭":workshop?"已找到目录":"未找到目录",workshop?Green:Muted,
                 off?"只使用本地模组时可以留空。":p.Workshop,workshop?"更改工坊目录":"选择工坊目录",()=>ChooseDirectory(false));
+            Setting(body,"搭配封面",p.OfflineCovers?"仅本地与缓存":"自动补图",p.OfflineCovers?Muted:Green,
+                "打开角色搭配或选中模组时，按工坊编号向 Steam 补图。手选和隐藏设置优先。",
+                p.OfflineCovers?"开启自动补图":"仅用本地与缓存",()=>{
+                    p.OfflineCovers=!p.OfflineCovers;
+                    try{Save();}catch{p.OfflineCovers=!p.OfflineCovers;throw;}
+                    if(coverJob!=null)coverJob.Cancel();
+                    coverAttempts.Clear();missingCovers=0;Details();
+                });
         }else{
             Setting(body,"工坊保护",GuardMode,Gold,"Steam 补回已停用的清单时，决定是否自动恢复停用状态。","选择保护方式",GuardSettings);
             int count=LocalRepositories(LocalMods()).Count();

@@ -131,9 +131,8 @@ public partial class Manager {
     }
     string SkinAdvice(){
         var tools=All.Where(m=>m.On&&IsSkinTool(m)).Select(m=>m.Name).ToList();
-        if(tools.Count==0)return "";
-        return "计划启用 "+string.Join("、",tools)+"。游戏内选中的皮肤可能与已启用的候选不同。请先核对游戏内选择和优先级。"+
-            (tools.Count>1?"多个换肤工具可能同时管理同一角色。":"");
+        if(tools.Count>1)return "多个换肤工具可能同时管理同一角色，请核对 "+string.Join("、",tools)+"。";
+        return tools.Count==1&&!CandidateMode?"已选 "+tools[0]+"，请在游戏内核对实际皮肤。":"";
     }
 }
 }

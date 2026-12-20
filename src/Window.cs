@@ -73,7 +73,10 @@ public partial class Manager {
         switches.Reset(fresh);AdoptCatalog(fresh);Draw();
     }
     bool CanReload(){return Dirty.Count==0||Confirm("放弃未应用的改动？","有 "+Dirty.Count+" 项开关还未写入磁盘。","放弃改动");}
-    static void ScrollTop(ListBox list) { if(list.Items.Count>0)list.ScrollIntoView(list.Items[0]); }
+    static void ScrollTop(ListBox list) {
+        var scroll=ChildScroll(list);
+        if(scroll!=null)scroll.ScrollToTop();
+    }
     static bool InCategory(string value,string key) {return value==key||value.StartsWith(key+"/",StringComparison.Ordinal);}
     bool Match(Mod m,string key) {
         if(key=="order"||key=="settings"||key=="settings-updates"||key=="logs"||key=="operations"||key=="studio"||key=="share"||key=="presets"||key.StartsWith("edit:"))return false;
@@ -141,6 +144,7 @@ public partial class Manager {
     }
     void LibraryNavigation(){
         Stack("Nav").Children.Clear();
+        Find<Border>("NavDivider").Visibility=All.Count==0?Visibility.Collapsed:Visibility.Visible;
         if(ToApply.Count>0||section=="dirty")NavItem("待应用","dirty","\uE823");
         if(All.Any(m=>m.Issues.Count>0)||section=="issue")NavItem("需要处理","issue","\uE7BA");
         if(UpdateCount>0||section=="updates")NavItem("工坊更新","updates","\uE895");
@@ -148,7 +152,6 @@ public partial class Manager {
         if(section=="star"||All.Any(m=>m.Star))NavItem("我的收藏","star","\uE734");
         if(section.StartsWith("w:"))NavItem("工坊项目",section,"\uE8B7");
         FacetMenu();
-        if(p.bundles.Values.Any(x=>!String.IsNullOrWhiteSpace(x)))Heading("套装");foreach(string b in p.bundles.Values.Where(x=>!String.IsNullOrWhiteSpace(x)).Distinct().OrderBy(x=>x))NavItem(b,"b:"+b,"\uE8F1");
     }
     IEnumerable<Mod> Results() {
         var words=query.Text.Split(new[]{' '},StringSplitOptions.RemoveEmptyEntries);
@@ -168,6 +171,7 @@ public partial class Manager {
     // only when WPF first measures a row in or near the viewport.
     sealed class LibraryRow : ListBoxItem {
         readonly Manager owner;
+        public LibraryGroup Group {get;set;}
         internal LibraryRow(Manager owner,Mod mod){
             this.owner=owner;Tag=mod;
             Style=(Style)owner.win.FindResource(typeof(ListBoxItem));
@@ -179,6 +183,11 @@ public partial class Manager {
         }
     }
     void FillRow(ListBoxItem row,Mod m) {
+        // A virtualizing panel may retain its widest measured item after a resize.
+        // Anchor realized rows to the visible area, excluding the scrollbar.
+        row.HorizontalAlignment=HorizontalAlignment.Left;
+        row.SetBinding(FrameworkElement.WidthProperty,new System.Windows.Data.Binding("ActualWidth"){
+            RelativeSource=new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor,typeof(ScrollContentPresenter),1)});
         var dock=new DockPanel{Height=66,Margin=new Thickness(13,0,10,0)};
         var tile=Tile(m,36);tile.Margin=new Thickness(0,0,12,0);DockIn(dock,tile,Dock.Left);
         var knob=new Border{Width=38,Height=21,CornerRadius=new CornerRadius(11),Background=Ink(m.On?Green:"#475264"),
@@ -194,7 +203,7 @@ public partial class Manager {
         }
         var title=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};
         title.Children.Add(Label(m.Name,m.On?Light:"#AEB7C6",14,true));
-        var sub=Label(string.Join("   ·   ",new[]{m.Note,Purpose(m),HeroOf(m),m.Bundle,m.Source}.Where(x=>x!="").Distinct()),Muted,12);
+        var sub=Label(string.Join("   ·   ",new[]{m.Note,Purpose(m),HeroOf(m),m.Source}.Where(x=>x!="").Distinct()),Muted,12);
         sub.Margin=new Thickness(0,4,0,0);title.Children.Add(sub);title.ToolTip=m.Name+"\n"+m.File;
         DockIn(dock,title,Dock.Left);
         row.Content=dock;
@@ -233,11 +242,9 @@ public partial class Manager {
         Find<Border>("DetailPanel").Visibility=Find<Border>("PlayBar").Visibility=InOrder?Visibility.Collapsed:Visibility.Visible;
         Find<Grid>("Studio").Visibility=IsDashboard&&!InOrder?Visibility.Visible:Visibility.Collapsed;
         Find<Grid>("LibraryView").Visibility=IsDashboard?Visibility.Collapsed:Visibility.Visible;
-        shown=Results().ToList();rows.Items.Clear();
-        foreach(var m in shown) {var row=new LibraryRow(this,m);rows.Items.Add(row);if(selected.Contains(RowKey(m)))row.IsSelected=true;}
-        if(rows.SelectedIndex<0&&shown.Count>0)rows.SelectedIndex=Math.Max(0,Math.Min(anchor,shown.Count-1));
+        BuildLibraryRows(anchor,selected);
         if(scroll!=null)scroll.ScrollToVerticalOffset(position);
-        Find<FrameworkElement>("Empty").Visibility=shown.Count==0?Visibility.Visible:Visibility.Collapsed;
+        Find<FrameworkElement>("Empty").Visibility=shown.Count==0&&libraryGroups.Count==0?Visibility.Visible:Visibility.Collapsed;
         bool narrowed=query.Text!=""||filter!="全部状态";
         bool empty=All.Count==0;
         var libraryTools=empty||IsDashboard||HeroList?Visibility.Collapsed:Visibility.Visible;
@@ -291,17 +298,21 @@ public partial class Manager {
         if(InLogs){LogPage();return;}
         if(section=="share"){SharePage();return;}
         if(section=="presets"){PresetPage();return;}
+        if(Editing||section=="studio")EnsureWorkshopCovers();
         if(Editing){Editor(section.Substring(5));return;}
         if(section=="studio"){Studio();return;}
         var box=Stack("Details");box.Children.Clear();Find<ScrollViewer>("DetailScroll").ScrollToTop();
         var list=Selected;
-        bool planned=shown.Any(x=>x.NeedsApply);
-        Txt("Stats").Text=shown.Count+" 个模组   ·   "+(planned?"计划启用 ":"已启用 ")+shown.Count(x=>x.On)+"   ·   "+(planned?"计划停用 ":"已停用 ")+shown.Count(x=>!x.On)+(list.Count>1?"   ·   选中 "+list.Count:"");
+        bool planned=matched.Any(x=>x.NeedsApply);
+        int folded=matched.Count-shown.Count;
+        Btn("ScanPacks").Visibility=All.Count>0?Visibility.Visible:Visibility.Collapsed;
+        Txt("Stats").Text=matched.Count+" 个模组   ·   "+(planned?"计划启用 ":"已启用 ")+matched.Count(x=>x.On)+
+            (list.Count>1?"   ·   选中 "+list.Count:folded>0?"   ·   收起 "+folded:"   ·   "+(planned?"计划停用 ":"已停用 ")+matched.Count(x=>!x.On));
         Txt("Stats").ToolTip=Txt("Stats").Text;
         Btn("Batch").Content=list.Count==1?"模组操作  ▾":"批量操作  ▾";
         Btn("Batch").IsEnabled=list.Count>0;Btn("SelectAll").IsEnabled=shown.Count>0;
         Btn("Batch").Visibility=Btn("SelectAll").Visibility=shown.Count>0?Visibility.Visible:Visibility.Collapsed;
-        Btn("SelectAll").Content=shown.Count==list.Count && list.Count>0?"取消全选":"全选";
+        Btn("SelectAll").Content=shown.Count==list.Count && list.Count>0?"取消全选":folded>0?"全选可见":"全选";
         if(section.StartsWith("w:"))ItemSummary(box);
         if(section.StartsWith("h:")){ActionButton(box,"编辑"+section.Substring(2)+"搭配",()=>OutfitMenu(section.Substring(2)));Divider(box);}
         if(section.StartsWith("b:")||section.StartsWith("c:")){
@@ -309,6 +320,9 @@ public partial class Manager {
             box.Children.Add(manage);Divider(box);
         }
         if(list.Count==0){
+            if(libraryGroups.Count>0&&shown.Count==0){
+                box.Children.Add(Wrap(matched.Count==0?"这些子分组中还没有模组。":"展开子分组，选择模组查看详情。"));return;
+            }
             if(All.Count==0){
                 box.Children.Add(Label("模组来源",Gold,16,true));
                 box.Children.Add(Wrap("本地模组放在游戏目录的 mods 文件夹里。安装 ZIP 后，需手动打开开关。"));
@@ -322,7 +336,7 @@ public partial class Manager {
             box.Children.Add(Label("已选择 "+list.Count+" 个模组",Light,17,true));
             box.Children.Add(Wrap(Summary(list)+"    已收藏 "+list.Count(x=>x.Star)+" / "+list.Count));
             box.Children.Add(MenuButton("批量操作  ▾",()=>ModMenu(list)));
-            box.Children.Add(Wrap("开关在应用后生效。收藏、分类和套装修改会立即保存。",Muted,12));Divider(box);
+            box.Children.Add(Wrap("开关在应用后生效。收藏和整理操作会立即保存。",Muted,12));Divider(box);
             foreach(var item in list)box.Children.Add(Wrap(item.Name));return;
         }
         var m=list[0];
@@ -342,9 +356,15 @@ public partial class Manager {
             ActionButton(box,GuardLabel,GuardSettings);
             if(section!="updates")ActionButton(box,"查看全部工坊更新",()=>Navigate("updates"));
         }
-        if(!section.StartsWith("w:")&&Regex.IsMatch(m.Workshop,@"^[0-9]+$")){
-            int related=All.Count(x=>x.Workshop==m.Workshop);
-            if(related>1)ActionButton(box,"同一工坊项目  ·  "+related+" 项   ›",()=>OpenItem(m));
+        if(!section.StartsWith("w:")&&WorkshopCovers.ValidId(m.Workshop)){
+            var project=All.Where(x=>x.Workshop==m.Workshop).ToList();
+            if(project.Count>1){
+                var hero=HeroOf(m);
+                var group=Heroes.Contains(hero)&&!HeroList?Outfits(hero).FirstOrDefault(g=>g.First(IsBody).Workshop==m.Workshop):null;
+                if(group!=null&&project.All(new HashSet<Mod>(group.Concat(OutfitParts(group))).Contains))
+                    ActionButton(box,"查看"+hero+"外观与配件   ›",()=>OpenParts(hero,group.First(IsBody)));
+                else ActionButton(box,"同一工坊项目  ·  "+project.Count+" 项   ›",()=>OpenItem(m));
+            }
         }
         if(m.Drift&&!m.Dirty&&!m.Pair)ActionButton(box,m.Original?"恢复上次停用":"恢复上次启用",()=>{SetMods(list,p.Applied[m.Key]);Navigate("dirty");});
         if(m.Dirty&&section=="dirty")ActionButton(box,"还原此项开关",()=>SetMods(list,m.Baseline));
@@ -388,7 +408,7 @@ public partial class Manager {
         Property(fields,"识别依据",p.Body.ContainsKey(m.Id)||p.Heroes.ContainsKey(m.Id)||p.Kinds.ContainsKey(m.Id)?"含手动设置":detected[m].Source,()=>InspectRecognition(m));
         if(m.Profile!=null)Property(fields,"包内资源",m.Profile.Brief,()=>Info(m.Name,m.Profile.Details()));
         MenuProperty(fields,"分组",m.Category==""?"未分组":m.Category.Replace("/"," / "),menu=>GroupChoices(menu,list,false));
-        MenuProperty(fields,"套装",m.Bundle==""?"未加入":m.Bundle,menu=>GroupChoices(menu,list,true));
+        MenuProperty(fields,"手动联动",m.Bundle==""?"未设置":m.Bundle,menu=>GroupChoices(menu,list,true));
         Property(fields,"备注",m.Note==""?"添加备注":m.Note,()=>Note(m));
         if(m.Note.Length>16)fields.Children.Add(Wrap(m.Note));
         Divider(box);
@@ -413,6 +433,7 @@ public partial class Manager {
         var b=ButtonOf(title,act,null);b.Margin=new Thickness(0,7,0,0);parent.Children.Add(b);
     }
     void Bind(){
+        Wire("ScanPacks",ScanResources);
         BindMonitor();BindBrowser();Wire("UndoPlan",()=>StepPlan(-1));Wire("RedoPlan",()=>StepPlan(1));
         Wire("Min",()=>win.WindowState=WindowState.Minimized);
         Wire("Max",()=>win.WindowState=win.WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
@@ -429,8 +450,11 @@ public partial class Manager {
         Wire("Import",()=>Import(null));
         Wire("SelectAll",()=>{if(Selected.Count==shown.Count)rows.UnselectAll();else rows.SelectAll();});
         Wire("Filter",()=>Options(false));Wire("Sort",()=>Options(true));
-        rows.SelectionChanged+=(s,e)=>Details();
-        query.TextChanged+=(s,e)=>{if(!drawing){Draw();ScrollTop(rows);}};
+        rows.SelectionChanged+=(s,e)=>{
+            Details();
+            if(!drawing&&!IsDashboard)InspectWorkshopCover();
+        };
+        query.TextChanged+=(s,e)=>{if(!drawing){filteredFolds.Clear();Draw();ScrollTop(rows);}};
         win.PreviewKeyDown+=(s,e)=>{
             if(installing){e.Handled=true;return;}
             if(BrowserKey(e.Key==Key.System?e.SystemKey:e.Key,Keyboard.Modifiers)){e.Handled=true;return;}

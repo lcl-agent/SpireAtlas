@@ -172,7 +172,7 @@ public partial class Manager {
         PurposeChoices(Command(menu,"用途","\uE81E",null,Shared(list.Select(Purpose),"待归类")),list);
         RoleChoices(Command(menu,"角色","\uE77B",null,Shared(list.Select(HeroOf),"通用 / 未指定")),list);
         GroupChoices(Command(menu,"分组","\uE8B7",null,Shared(list.Select(m=>m.Category),"未分组").Replace("/"," / ")),list,false);
-        GroupChoices(Command(menu,"套装","\uE8F1",null,Shared(list.Select(m=>m.Bundle),"未加入")),list,true);
+        if(list.Count>1)GroupChoices(Command(menu,"手动联动","\uE8F1",null,Shared(list.Select(m=>m.Bundle),"未设置")),list,true);
     }
     Button MenuProperty(Panel box,string title,string value,Action<ItemsControl> fill){
         Button button=null;
@@ -244,7 +244,7 @@ public partial class Manager {
         var menu=MenuShell();
         foreach(string choice in sorting?new[]{"默认","名称","用途","分组","启用优先","来源"}:new[]{"全部状态","已启用","已停用","创意工坊","本地"}){
             Command(menu,choice,"",()=>{
-                if(sorting){p.Sort=choice;Save();}else filter=choice;
+                if(sorting){p.Sort=choice;Save();}else {filter=choice;filteredFolds.Clear();}
                 Draw();ScrollTop(rows);
             },choice=="默认"?"收藏优先":"",Light,choice==(sorting?p.Sort:filter));
         }
