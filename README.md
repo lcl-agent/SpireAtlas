@@ -8,21 +8,21 @@
 
 把 Steam 创意工坊和本地模组放在一个库里。开局前核对依赖，联机前发一条分享码，更新后用快照找回原来的开关。
 
-**[下载 Windows 安装版 7.2.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Setup.exe)**　 ·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Portable.zip)　 ·　[更新记录](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SHA256SUMS.txt)
+**[下载 Windows 安装版 7.7.3](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SpireAtlas-7.7.3-Setup.exe)**　 ·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SpireAtlas-7.7.3-Portable.zip)　 ·　[发布说明](https://github.com/lcl-agent/SpireAtlas/releases/tag/v7.7.3)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SHA256SUMS.txt)
 
-适用于 64 位 Windows 10 / 11 和 .NET Framework 4.8。中文界面，非官方工具。安装包未签名，请从本仓库下载。升级前先退出旧版。
+适用于 64 位 Windows 10 / 11 和 .NET Framework 4.8。中文界面，非官方工具。安装包未签名，请从本仓库下载。
 
-**下载版为 7.2.0。** 下方操作说明对应源码版 7.7.3，部分截图来自早期版本。[查看 7.2.0 使用指南](https://github.com/lcl-agent/SpireAtlas/blob/v7.2.0/docs/guide.zh-CN.md) · [查看更新记录](CHANGELOG.md)
+升级前请处理待应用项并关闭管理器。部分截图来自早期版本。[使用指南](docs/guide.zh-CN.md) · [更新记录](CHANGELOG.md)
 
 ![模组库，左侧按用途筛选，右侧查看版本、作者与依赖](docs/images/library.png)
 
 ## 第一次使用
 
 1. 双击安装包，或解压便携版并运行 `SpireManager.exe`。GitHub 的 Source code 是开发用源码。
-2. 如果没有找到游戏，点「选择游戏目录」，选择包含 `SlayTheSpire2.exe` 的文件夹。以后可到「设置 → 游戏与工坊」更改目录。7.2.0 版的入口叫「设置与工具」。
-3. 在模组库点击右侧开关，到「待应用」核对增减，点「应用并启动」。只想保存开关时点「应用更改」。7.2.0 版可先应用更改，再点「启动游戏」。
+2. 如果没有找到游戏，点「选择游戏目录」，选择包含 `SlayTheSpire2.exe` 的文件夹。以后可到「设置 → 游戏与工坊」更改目录。
+3. 在模组库点击右侧开关，到「待应用」核对增减，点「应用并启动」。只想保存开关时点「应用更改」。
 
-## 源码版 7.7.3
+## 7.7.3 常用操作
 
 - **找模组**　切换「按用途 / 我的分组」不会离开当前页。点大分组后，主列表按子分组排列，点标题可以收起和展开。按 Alt+← 返回之前的页面。
 - **核对改动**　打开「待应用」查看哪些模组将启用、停用或仅归档旧清单。确认框会标出收起和筛选隐藏的模组。

@@ -8,21 +8,21 @@
 
 Manage Steam Workshop components and local mods in one library. Preview switch changes, check dependencies and compare a planned co-op setup with a friend.
 
-**[Windows installer 7.2.0](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Setup.exe)**　 ·　[Portable ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Portable.zip)　 ·　[Release notes](https://github.com/lcl-agent/SpireAtlas/releases/latest)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SHA256SUMS.txt)
+**[Windows installer 7.7.3](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SpireAtlas-7.7.3-Setup.exe)**　 ·　[Portable ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SpireAtlas-7.7.3-Portable.zip)　 ·　[Release notes](https://github.com/lcl-agent/SpireAtlas/releases/tag/v7.7.3)　 ·　[SHA-256](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SHA256SUMS.txt)
 
-**The app and installer are in Simplified Chinese.** Requires 64-bit Windows 10 or 11 and .NET Framework 4.8. Releases are unsigned. Download from this repository and close the previous version before updating.
+**The app and installer are in Simplified Chinese.** Requires 64-bit Windows 10 or 11 and .NET Framework 4.8. Releases are unsigned. Download from this repository.
 
-**The downloads above are for 7.2.0.** Instructions below cover source version 7.7.3. Some screenshots show earlier versions. [7.2.0 quick start](https://github.com/lcl-agent/SpireAtlas/blob/v7.2.0/README.en.md) · [Changelog](CHANGELOG.md)
+Review pending changes and close Spire Atlas before upgrading. Some screenshots show earlier versions. [Chinese guide](docs/guide.zh-CN.md) · [Changelog](CHANGELOG.md)
 
 ![Mod library with filters, versions and dependency details](docs/images/library.png)
 
 ## First run
 
 1. Run the installer or extract the portable ZIP and open `SpireManager.exe`.
-2. If discovery fails, use **选择游戏目录** and select the folder containing `SlayTheSpire2.exe`. You can change it in **设置 → 游戏与工坊** (**设置与工具** in 7.2.0).
-3. Toggle mods in **模组库**. Review **待应用**, then choose **应用并启动** to apply and play or **应用更改** to save without launching. In 7.2.0, apply changes first, then click **启动游戏**.
+2. If discovery fails, use **选择游戏目录** and select the folder containing `SlayTheSpire2.exe`. You can change it in **设置 → 游戏与工坊**.
+3. Toggle mods in **模组库**. Review **待应用**, then choose **应用并启动** to apply and play or **应用更改** to save without launching.
 
-## Features in source version 7.7.3
+## Using Spire Atlas 7.7.3
 
 - **Browse mods** from any page. Switch between **按用途** (purpose) and **我的分组** (custom groups) without leaving the page. Open a parent group and click a section heading to collapse or expand its mods. Press Alt+Left to return.
 - **Review changes** in **待应用**. Expand each section to see which mods will be enabled, disabled or left unchanged while their old manifests are archived. The confirmation dialog flags items hidden by filters or collapsed sections.

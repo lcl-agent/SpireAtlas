@@ -4,12 +4,12 @@
 
 ## 下载与安装
 
-**[下载 Windows 安装版](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Setup.exe)**　·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SpireAtlas-7.2.0-Portable.zip)　·　[查看最新版本](https://github.com/lcl-agent/SpireAtlas/releases/latest)
+**[下载 Windows 安装版 7.7.3](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SpireAtlas-7.7.3-Setup.exe)**　·　[免安装 ZIP](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SpireAtlas-7.7.3-Portable.zip)　·　[查看最新版本](https://github.com/lcl-agent/SpireAtlas/releases/latest)
 
-适用于 64 位 Windows 10 / 11，需 .NET Framework 4.8 或更高的 4.x 版本。当前安装包和程序未做代码签名。请从本仓库的 Releases 页面下载，可用同页的 [SHA256SUMS.txt](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.2.0/SHA256SUMS.txt) 核对文件。
+适用于 64 位 Windows 10 / 11，需 .NET Framework 4.8 或更高的 4.x 版本。当前安装包和程序未做代码签名。请从本仓库的 Releases 页面下载，可用同页的 [SHA256SUMS.txt](https://github.com/lcl-agent/SpireAtlas/releases/download/v7.7.3/SHA256SUMS.txt) 核对文件。
 
-- **安装版**　退出旧版管理器，双击下载的 `SpireAtlas-7.2.0-Setup.exe` 安装包，按中文向导操作。默认安装到当前用户的应用目录，可从开始菜单打开「尖塔万象」，也可选择创建桌面快捷方式。
-- **免安装版**　解压 `SpireAtlas-7.2.0-Portable.zip` 后双击 `SpireManager.exe`。无需批处理脚本或编译工具。
+- **安装版**　退出旧版管理器，双击下载的 `SpireAtlas-7.7.3-Setup.exe` 安装包，按中文向导操作。默认安装到当前用户的应用目录，可从开始菜单打开「尖塔万象」，也可选择创建桌面快捷方式。
+- **免安装版**　解压 `SpireAtlas-7.7.3-Portable.zip` 后双击 `SpireManager.exe`。无需批处理脚本或编译工具。
 - **升级与卸载**　两种版本共用当前用户的配置。升级前请先处理待应用项并关闭管理器。在 Windows「已安装的应用」中卸载会保留配置、预设和模组文件。若想先恢复模组开关，请在卸载前操作。
 - **源代码**　GitHub 自动提供的 Source code 压缩包面向开发者，编译方法见[工程](#工程)。
 
