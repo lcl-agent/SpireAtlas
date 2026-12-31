@@ -10,9 +10,9 @@ using System.Text;
 using Microsoft.Win32;
 namespace Spire {
 public partial class Manager {
-    string Dialog(string title,string body,IEnumerable<string> choices,string accept,TextBox field=null,Window owner=null,bool folder=false) {
+    string Dialog(string title,string body,IEnumerable<string> choices,string accept,TextBox field=null,Window owner=null,bool folder=false,FrameworkElement content=null) {
         var d=new Window{Owner=owner??win,Title=title,WindowStyle=WindowStyle.None,ResizeMode=ResizeMode.NoResize,WindowStartupLocation=WindowStartupLocation.CenterOwner,
-            Width=490,SizeToContent=SizeToContent.Height,ShowInTaskbar=false,Background=Ink("#1C222C"),Foreground=Ink(Light),FontFamily=win.FontFamily,FontSize=13};
+            Width=content==null?490:590,SizeToContent=SizeToContent.Height,ShowInTaskbar=false,Background=Ink("#1C222C"),Foreground=Ink(Light),FontFamily=win.FontFamily,FontSize=13};
         WindowChrome.SetWindowChrome(d,new WindowChrome{CaptionHeight=42,GlassFrameThickness=new Thickness(0),ResizeBorderThickness=new Thickness(0)});
         foreach(object key in win.Resources.Keys)d.Resources[key]=win.Resources[key];
         var root=new StackPanel();d.Content=new Border{Background=Ink("#1C222C"),Child=root,BorderBrush=Ink("#49505A"),BorderThickness=new Thickness(1),Padding=new Thickness(24)};
@@ -20,6 +20,7 @@ public partial class Manager {
         var items=new StackPanel();
         var sc=new ScrollViewer{Content=items,MaxHeight=Math.Max(180,Math.Min(win.ActualHeight,SystemParameters.WorkArea.Height)-245),VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         root.Children.Add(sc);
+        if(content!=null)items.Children.Add(content);
         if(!string.IsNullOrEmpty(body))items.Children.Add(Wrap(body,"#CAD3DF"));
         string result=null;
         if(choices!=null)foreach(var choice in choices){
@@ -101,19 +102,9 @@ public partial class Manager {
     string Report(){return PlanReview.Report(cat,m=>m.Issues);}
     static string UpdateNote(Mod m){
         string source=m.Previous.Hash==m.Hash?"两份清单内容相同":m.Previous.Version+" → "+m.Version;
-        return "工坊更新 · "+source+"。\n"+(m.Original?"当前已启用":"游戏内已停用")+"，整理后"+(m.On?"启用":"停用")+"。可用列表开关调整。";
-    }
-    string Preview(List<Mod> scope=null){
-        var targets=scope??ToApply;
-        var lines=new List<string>();
-        foreach(var m in targets.OrderByDescending(x=>x.Previous!=null)){
-            string label=m.On==m.Original?"仅归档旧清单    ":m.On?"＋  启用    ":"－  停用    ";
-            if(m.Previous!=null)label+="[工坊更新]  ";
-            lines.Add(label+m.Name+"    "+m.Source+" "+m.Workshop);
-        }
-        int outside=IsDashboard?0:targets.Except(shown).Count();
-        if(outside>0)lines.Insert(0,"包含当前列表之外的 "+outside+" 项，以下是本次改动。\n");
-        return string.Join("\n",lines);
+        string change=m.On==m.Original?"仅归档旧清单，保持"+(m.On?"启用":"停用"):
+            m.On?"当前已停用，整理后启用":"当前已启用，整理后停用";
+        return "工坊更新 · "+source+"。\n"+change+"。可用列表开关调整。";
     }
     void Review(){
         if(File.Exists(tx.Pending)){
@@ -153,10 +144,8 @@ public partial class Manager {
         var changes=batch.Changes();
         int updates=UpdateCount;
         string title=updates>0&&updates==pending.Count?"整理 "+updates+" 项工坊更新":"应用 "+pending.Count+" 项更改";
-        string hint=updates==0?"":"检测到 "+updates+" 组重复清单。保留工坊写入的清单，将旧 .off 归档为备份。默认沿用上次开关，没有记录时按旧 .off 建议停用。取消后可在列表调整。\n\n";
-        if(held.Count>0)hint="以下 "+held.Count+" 项手动更改不会写入，仍保留在「待应用」。\n"+string.Join("\n",held.Select(m=>"  ·  "+m.Name+"    保持"+(m.Original?"启用":"停用")))+"\n\n"+hint;
         string method=changes.Any(x=>x.NativeId!=null)?"工坊项目优先使用游戏开关，保留原清单。其他项仍按清单改名。":"仅改清单文件名。";
-        if(!Confirm(title,hint+Preview(pending)+(report==""?"":"\n\n请先核对以下提醒\n"+report)+"\n\n"+method+"可用「撤回上次」恢复。","确认应用"))return false;
+        if(!ConfirmChanges(title,batch,report,method,launch))return false;
         if(!Rescan(true))return false;
         if(!SnapshotBeforeApply())return false;
         tx.Commit(changes);

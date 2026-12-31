@@ -21,11 +21,12 @@ public partial class Manager {
         if(scan.Packs==0)return scan.WithoutPack==0?"当前没有计划启用的模组。":"计划启用的模组没有可比对的资源包。代码模组的兼容性请查看运行日志。";
         return "目前无需调整开关。若外观仍不符合预期，请核对游戏内选择和运行日志。";
     }
-    Window ResourceWindow(ResourceScan scan){
+    Window ResourceWindow(ResourceScan scan,Mod focus=null){
+        var sorted=focus==null?SortedOverlaps(scan).ToList():overlaps[focus];
         var height=Math.Min(680,win.ActualHeight*.92);
         var dialog=new Window{Owner=win,Title="资源覆盖检查",FontFamily=win.FontFamily,FontSize=13,
             WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false,
-            Width=Math.Min(760,win.ActualWidth*.91),Height=Math.Min(height,scan.Groups.Count==0?(scan.Skipped.Count>0?306:268):scan.Groups.Count==1?470:680),
+            Width=Math.Min(760,win.ActualWidth*.91),Height=Math.Min(height,sorted.Count==0?(scan.Skipped.Count>0?306:268):sorted.Count==1?450:680),
             MinWidth=540,MinHeight=260,Background=Ink("#141920"),Foreground=Ink(Light)};
         foreach(object k in win.Resources.Keys)dialog.Resources[k]=win.Resources[k];
         var root=new DockPanel{Background=dialog.Background,Margin=new Thickness(22,18,18,16)};
@@ -38,19 +39,21 @@ public partial class Manager {
         var list=new StackPanel{Margin=new Thickness(0,0,6,0)};
         var scroll=new ScrollViewer{Content=list,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
         root.Children.Add(scroll);
-        var sorted=scan.Groups.OrderByDescending(g=>g.Different).ThenByDescending(g=>g.Unknown).ToList();
         int page=0;
         const int size=12;
         Action render=null;
         Action technical=null;
-        var more=ButtonOf("检查详情",()=>technical());more.Foreground=Ink(Gold);
+        var more=ButtonOf("检查详情",()=>{
+            if(focus==null)technical();
+            else {focus=null;sorted=SortedOverlaps(scan).ToList();page=0;render();}
+        });more.Foreground=Ink(Gold);
         DockIn(actions,more,Dock.Left);
         Action<string,IList<string>,string> details=(title,lines,hint)=>{
             more.Visibility=Visibility.Collapsed;
             double offset=scroll.VerticalOffset;
             var startHeight=dialog.Height;
             var startTop=dialog.Top;
-            if(dialog.WindowState==WindowState.Normal&&dialog.Height<height){
+            if(dialog.IsVisible&&dialog.WindowState==WindowState.Normal&&dialog.Height<height){
                 dialog.Top=Math.Max(win.Top,dialog.Top-(height-dialog.Height)/2);
                 dialog.Height=height;
             }
@@ -59,7 +62,7 @@ public partial class Manager {
             show=()=>{
                 list.Children.Clear();scroll.ScrollToTop();
                 var back=ButtonOf("‹  返回检查结果",()=>{
-                    if(dialog.WindowState==WindowState.Normal){dialog.Height=startHeight;dialog.Top=startTop;}
+                    if(dialog.WindowState==WindowState.Normal&&!double.IsNaN(startTop)){dialog.Height=startHeight;dialog.Top=startTop;}
                     render();scroll.ScrollToVerticalOffset(offset);
                 });
                 back.HorizontalAlignment=HorizontalAlignment.Left;list.Children.Add(back);
@@ -79,18 +82,27 @@ public partial class Manager {
             details("检查详情",lines,"仅核对计划启用的 PCK 索引。摘要一致仅代表对应索引记录一致，导入与重定向按逻辑路径归并。各组的具体路径见「查看路径」。");
         };
         actions.Children.Add(Wrap("无法判断代码冲突或最终生效顺序。",Muted,12));
+        Action<ResourceScan.Overlap> showPaths=group=>details(
+            string.Join("  /  ",group.Mods.Select(m=>m.Name)),group.Paths,
+            "摘要不同 "+group.Different+" 条  ·  待核对 "+group.Unknown+" 条。导入路径重合或摘要不足时，无法推断实际内容。");
         render=()=>{
+            more.Content=focus==null?"检查详情":"全部检查结果";
             more.Visibility=Visibility.Visible;
             list.Children.Clear();scroll.ScrollToTop();
             bool different=sorted.Any(g=>g.Different>0);
             string tone=different?Warn:sorted.Count>0||scan.Skipped.Count>0?Gold:scan.Packs>0?Green:Light;
             var top=new StackPanel();
-            top.Children.Add(Label(ScanHeadline(scan),tone,19,true));
-            top.Children.Add(Wrap("按当前启用计划检查了 "+scan.Packs+" 个资源包"+
-                (scan.WithoutPack>0?"  ·  "+scan.WithoutPack+" 项无资源包":"")+
-                (different&&sorted.Count(g=>g.Different==0)>0?"  ·  另有 "+sorted.Count(g=>g.Different==0)+" 组待确认":""),Muted,12));
-            top.Children.Add(Wrap(ScanAdvice(scan),Light));
-            if(scan.Skipped.Count>0){
+            if(focus==null){
+                top.Children.Add(Label(ScanHeadline(scan),tone,19,true));
+                top.Children.Add(Wrap("按当前启用计划检查了 "+scan.Packs+" 个资源包"+
+                    (scan.WithoutPack>0?"  ·  "+scan.WithoutPack+" 项无资源包":"")+
+                    (different&&sorted.Count(g=>g.Different==0)>0?"  ·  另有 "+sorted.Count(g=>g.Different==0)+" 组待确认":""),Muted,12));
+                top.Children.Add(Wrap(ScanAdvice(scan),Light));
+            }else{
+                top.Children.Add(Wrap(focus.Name,Light,17));
+                top.Children.Add(Label("相关重合 "+sorted.Count+" 组   ·   文件不同 "+sorted.Count(g=>g.Different>0)+" 组",tone,13,true));
+            }
+            if(focus==null&&scan.Skipped.Count>0){
                 var skipped=ButtonOf(scan.Skipped.Count+" 项未能检查，查看原因  ›",technical);
                 skipped.Foreground=Ink(Gold);skipped.HorizontalAlignment=HorizontalAlignment.Left;top.Children.Add(skipped);
             }
@@ -100,9 +112,7 @@ public partial class Manager {
             foreach(var group in sorted.Skip(page*size).Take(size)){
                 var block=new StackPanel();
                 var header=new DockPanel();
-                var paths=ButtonOf("查看路径  ·  "+group.Paths.Count,()=>details(
-                    string.Join("  /  ",group.Mods.Select(m=>m.Name)),group.Paths,
-                    "摘要不同 "+group.Different+" 条  ·  待核对 "+group.Unknown+" 条。导入路径重合或摘要不足时，无法推断实际内容。"));
+                var paths=ButtonOf("查看路径  ·  "+group.Paths.Count,()=>showPaths(group));
                 paths.Foreground=Ink("#ABC9F5");paths.FontSize=12;DockIn(header,paths,Dock.Right);
                 var status=Label(group.Different>0?"文件不同":"仅路径重合",group.Different>0?Warn:Gold,12,true);
                 DockIn(header,status,Dock.Left);
@@ -128,7 +138,9 @@ public partial class Manager {
                     Padding=new Thickness(15,7,15,6),Margin=new Thickness(0,0,0,10),Child=block});
             }
         };
-        render();return dialog;
+        render();
+        if(focus!=null&&sorted.Count==1&&sorted[0].Mods.Count==2)showPaths(sorted[0]);
+        return dialog;
     }
     void PageButtons(Panel host,int page,int count,int size,Action<int> change){
         if(count<=size)return;

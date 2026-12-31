@@ -196,7 +196,7 @@
    <DockPanel Name="LibraryStats" Grid.Row="1">
     <Button Name="Batch" Style="{StaticResource Plain}" Content="批量操作  ▾" DockPanel.Dock="Right"/>
     <Button Name="SelectAll" Style="{StaticResource Plain}" Content="全选" DockPanel.Dock="Right"/>
-    <Button Name="ScanPacks" Style="{StaticResource Plain}" Content="检查资源" DockPanel.Dock="Right" ToolTip="检查所有计划启用的模组，找出可能互相覆盖的资源"/>
+    <Button Name="ScanPacks" Style="{StaticResource Plain}" DockPanel.Dock="Right"/>
     <TextBlock Name="Stats" FontSize="12" VerticalAlignment="Center" Foreground="#A5B1C2" TextTrimming="CharacterEllipsis"/>
    </DockPanel>
    <ListBox Name="Rows" Grid.Row="2" Background="Transparent" BorderThickness="0" SelectionMode="Extended" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.CanContentScroll="True" VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.ScrollUnit="Pixel">

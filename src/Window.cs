@@ -64,6 +64,7 @@ public partial class Manager {
     void Save() {p.Save(home);}
     void Edited(){Save();foreach(var m in All)m.Decorate(p);Reclassify();UpdatePlan();Draw();}
     void AdoptCatalog(Catalog value) {
+        ClearResourceResults();
         PrepareProfiles(value);cat=value;Reclassify();UpdatePlan();session=Session.Read(LogFile);tx=new Transactions(home,p);canRedoFiles=IsUndo(tx,tx.Last);
         Txt("GameVer").Text=cat.GameVersion;
         gameReady=!String.IsNullOrWhiteSpace(p.Game)&&File.Exists(Path.Combine(p.Game,"SlayTheSpire2.exe"));
@@ -197,14 +198,18 @@ public partial class Manager {
         var star=ButtonOf(Icon(m.Star?"\uE735":"\uE734",m.Star?Gold:"#747F91",14),()=>Star(m));
         star.ToolTip=m.Star?"取消收藏":"收藏";DockIn(dock,star,Dock.Right,3);
         var version=Label(m.Version,Muted,12);version.Width=69;version.ToolTip=m.Version;DockIn(dock,version,Dock.Right);
-        if(m.NeedsApply||m.Issues.Count>0) {
-            var mark=Label(m.Issues.Count>0?"⚠":m.Previous!=null?"更新":"●",m.Issues.Count>0?Warn:Gold,13);
-            mark.ToolTip=m.Issues.Count>0?string.Join("\n",m.Issues):m.Previous!=null?UpdateNote(m):"待应用";DockIn(dock,mark,Dock.Right,7);
+        if(m.Issues.Count>0) {
+            var mark=Label("⚠",Warn,13);
+            mark.ToolTip=string.Join("\n",m.Issues);DockIn(dock,mark,Dock.Right,7);
         }
         var title=new StackPanel{VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,0,8,0)};
         title.Children.Add(Label(m.Name,m.On?Light:"#AEB7C6",14,true));
-        var sub=Label(string.Join("   ·   ",new[]{m.Note,Purpose(m),HeroOf(m),m.Source}.Where(x=>x!="").Distinct()),Muted,12);
-        sub.Margin=new Thickness(0,4,0,0);title.Children.Add(sub);title.ToolTip=m.Name+"\n"+m.File;
+        var sub=new DockPanel{Margin=new Thickness(0,4,0,0)};
+        if(m.NeedsApply)DockIn(sub,PendingBadge(m),Dock.Left);
+        ResourceBadge(sub,m);
+        var meta=new[]{m.Previous==null?"":"工坊更新",m.Note,Purpose(m),HeroOf(m),m.Previous==null?m.Source:""};
+        sub.Children.Add(Label(string.Join("   ·   ",meta.Where(x=>x!="").Distinct()),Muted,12));
+        title.Children.Add(sub);title.ToolTip=m.Name+"\n"+m.File;
         DockIn(dock,title,Dock.Left);
         row.Content=dock;
         row.PreviewMouseRightButtonDown+=(s,e)=>{TargetRow(row);e.Handled=true;};
@@ -277,11 +282,7 @@ public partial class Manager {
         Btn("Revert").Content=n>0?"放弃更改":canRedoFiles?"重做上次":"撤回上次";
         Btn("Revert").IsEnabled=n>0||File.Exists(tx.Last);
         Btn("Revert").Visibility=Btn("Revert").IsEnabled&&!InSettings?Visibility.Visible:Visibility.Collapsed;
-        bool pending=File.Exists(tx.Pending);
-        int problems=All.Count(m=>m.Issues.Count>0)+cat.Errors.Count+(cat.NativeDisabled?1:0);
-        Txt("StatusText").Text=pending?"⚠   上次操作中断，点击恢复":notice!=""?notice:scoped&&total>u?"仅整理工坊更新，另有 "+(total-u)+" 项保留在待应用":u>0&&scoped?"请核对开关，再点右侧按钮确认":u>0?"工坊更新  ·  "+u+" 项待整理，点击查看"+(problems>0?"    /    "+problems+" 项提醒":""):!gameReady?"未找到游戏，先选择游戏目录":problems>0?"⚠   "+problems+" 项提醒，点击查看":n>0?"●   "+n+" 项待应用，点击核对":empty?"已找到游戏，等待安装或订阅模组":section=="all"?"可直接启动，也可先调整列表右侧的开关":"✓   已同步  ·  "+All.Count(m=>m.On)+" / "+All.Count+" 个模组已启用";
-        Txt("StatusText").Foreground=Ink(pending||problems>0?Warn:total>0?Gold:Green);
-        Btn("Status").ToolTip=u>0&&!pending&&section!="updates"&&notice==""?"查看工坊更新":"查看诊断和待应用更改";
+        RenderPlanStatus(total,u);
         EditStateChanged(n>0);RenderNotice();
         Find<Border>("NoticeBar").IsEnabled=!InOrder;
     }
@@ -306,7 +307,12 @@ public partial class Manager {
         bool planned=matched.Any(x=>x.NeedsApply);
         int folded=matched.Count-shown.Count;
         Btn("ScanPacks").Visibility=All.Count>0?Visibility.Visible:Visibility.Collapsed;
-        Txt("Stats").Text=matched.Count+" 个模组   ·   "+(planned?"计划启用 ":"已启用 ")+matched.Count(x=>x.On)+
+        UpdateScanButton();
+        if(section=="dirty"||section=="updates"){
+            int total=section=="updates"?UpdateCount:ToApply.Count;
+            Txt("Stats").Text=total+" 项待处理"+(shown.Count<total?"   ·   列表外 "+(total-shown.Count):"")+
+                (list.Count>1?"   ·   选中 "+list.Count:"");
+        }else Txt("Stats").Text=matched.Count+" 个模组   ·   "+(planned?"计划启用 ":"已启用 ")+matched.Count(x=>x.On)+
             (list.Count>1?"   ·   选中 "+list.Count:folded>0?"   ·   收起 "+folded:"   ·   "+(planned?"计划停用 ":"已停用 ")+matched.Count(x=>!x.On));
         Txt("Stats").ToolTip=Txt("Stats").Text;
         Btn("Batch").Content=list.Count==1?"模组操作  ▾":"批量操作  ▾";
@@ -321,7 +327,7 @@ public partial class Manager {
         }
         if(list.Count==0){
             if(libraryGroups.Count>0&&shown.Count==0){
-                box.Children.Add(Wrap(matched.Count==0?"这些子分组中还没有模组。":"展开子分组，选择模组查看详情。"));return;
+                box.Children.Add(Wrap(section=="dirty"?"展开查看更改。收起的项目仍会一起应用。":matched.Count==0?"这些子分组中还没有模组。":"展开子分组，选择模组查看详情。"));return;
             }
             if(All.Count==0){
                 box.Children.Add(Label("模组来源",Gold,16,true));
@@ -351,6 +357,7 @@ public partial class Manager {
         box.Children.Add(Wrap(m.Version+"    ·    "+(m.Author==""?"未知作者":m.Author),Muted,12));
         if(m.SkinHint!="")box.Children.Add(Wrap(m.SkinHint,Muted,12));
         foreach(var err in m.Issues)box.Children.Add(Wrap(err,Warn));
+        ResourceDetails(box,m);
         if(m.Previous!=null){
             box.Children.Add(Wrap(UpdateNote(m),Gold));
             ActionButton(box,GuardLabel,GuardSettings);
@@ -367,7 +374,7 @@ public partial class Manager {
             }
         }
         if(m.Drift&&!m.Dirty&&!m.Pair)ActionButton(box,m.Original?"恢复上次停用":"恢复上次启用",()=>{SetMods(list,p.Applied[m.Key]);Navigate("dirty");});
-        if(m.Dirty&&section=="dirty")ActionButton(box,"还原此项开关",()=>SetMods(list,m.Baseline));
+        if(m.Dirty)ActionButton(box,"还原此项开关",()=>SetMods(list,m.Baseline));
         if(m.Pair)ActionButton(box,"核对并归档旧清单",()=>Archive(m));
         if(m.Issues.Count>0)ActionButton(box,"检查所有依赖",Review);
         Divider(box);
@@ -446,7 +453,7 @@ public partial class Manager {
         Wire("Clear",()=>query.Clear());Wire("Reset",()=>{if(All.Count==0){if(gameReady)Import(null);else ChooseDirectory(true);}else Navigate(query.Text!=""||filter!="全部状态"?section:"all");});
         Wire("Refresh",Refresh);Wire("Apply",()=>Apply());Wire("Launch",Launch);Wire("Revert",Revert);
         Wire("Vanilla",Vanilla);
-        Wire("Presets",Presets);Wire("Status",()=>{if(UpdateCount>0&&section!="updates"&&!File.Exists(tx.Pending)&&notice=="")Navigate("updates");else Review();});Wire("Settings",()=>Navigate("settings"));Wire("Batch",Batch);
+        Wire("Presets",Presets);Wire("Status",OpenPlanStatus);Wire("Settings",()=>Navigate("settings"));Wire("Batch",Batch);
         Wire("Import",()=>Import(null));
         Wire("SelectAll",()=>{if(Selected.Count==shown.Count)rows.UnselectAll();else rows.SelectAll();});
         Wire("Filter",()=>Options(false));Wire("Sort",()=>Options(true));

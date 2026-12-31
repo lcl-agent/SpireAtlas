@@ -12,7 +12,7 @@ Manage Steam Workshop components and local mods in one library. Preview switch c
 
 **The app and installer are in Simplified Chinese.** Requires 64-bit Windows 10 or 11 and .NET Framework 4.8. Releases are unsigned. Download from this repository and close the previous version before updating.
 
-**The downloads above are for 7.2.0.** Instructions below cover 7.7.1 on the main branch. Some screenshots show earlier versions. [7.2.0 quick start](https://github.com/lcl-agent/SpireAtlas/blob/v7.2.0/README.en.md) · [Changelog](CHANGELOG.md)
+**The downloads above are for 7.2.0.** Instructions below cover source version 7.7.3. Some screenshots show earlier versions. [7.2.0 quick start](https://github.com/lcl-agent/SpireAtlas/blob/v7.2.0/README.en.md) · [Changelog](CHANGELOG.md)
 
 ![Mod library with filters, versions and dependency details](docs/images/library.png)
 
@@ -22,9 +22,11 @@ Manage Steam Workshop components and local mods in one library. Preview switch c
 2. If discovery fails, use **选择游戏目录** and select the folder containing `SlayTheSpire2.exe`. You can change it in **设置 → 游戏与工坊** (**设置与工具** in 7.2.0).
 3. Toggle mods in **模组库**. Review **待应用**, then choose **应用并启动** to apply and play or **应用更改** to save without launching. In 7.2.0, apply changes first, then click **启动游戏**.
 
-## On the main branch · 7.7.1
+## Features in source version 7.7.3
 
 - **Browse mods** from any page. Switch between **按用途** (purpose) and **我的分组** (custom groups) without leaving the page. Open a parent group and click a section heading to collapse or expand its mods. Press Alt+Left to return.
+- **Review changes** in **待应用**. Expand each section to see which mods will be enabled, disabled or left unchanged while their old manifests are archived. The confirmation dialog flags items hidden by filters or collapsed sections.
+- **Check for overlapping resources** with **检查资源**. Select a flagged mod in the library to see related mods, affected resources and file paths.
 - **Customize outfits** in **角色搭配**. Expand **配件** to toggle matching Workshop components without creating a set. Existing custom sets remain under **我的分组 → 手动套装**.
 - **Edit load order** in **加载顺序**. Drag a row and choose **保存顺序** to save. If you navigate away with unsaved changes, cancel the prompt to keep editing.
 - **Check local versions** under **设置 → 更新与保护 → 管理发布来源**. Save the GitHub repositories you trust, then run a manual check. Local mods are no longer checked at startup. Other sites are bookmarks only. SpireAdvisor and Spire Review support confirmed updates with rollback when the package and local requirements pass validation.

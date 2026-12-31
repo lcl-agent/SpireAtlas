@@ -183,9 +183,9 @@ public partial class Manager {
         return button;
     }
     static string StatusLabel(Mod m){
-        return m.Pair?"清单冲突":m.NeedsApply?(m.On?"计划启用":"计划停用"):m.On?"已启用":"已停用";
+        return m.Pair?"清单冲突":m.NeedsApply?PendingLabel(PlannedAction(m)):m.On?"已启用":"已停用";
     }
-    static string StatusTone(Mod m){return m.Pair?Warn:m.NeedsApply?Gold:m.On?Green:Muted;}
+    static string StatusTone(Mod m){return m.Pair?Warn:m.NeedsApply?PendingTone(PlannedAction(m)):m.On?Green:Muted;}
     ContextMenu ModMenu(List<Mod> selection){
         var list=selection.ToList();
         var menu=MenuShell();if(list.Count==0)return menu;

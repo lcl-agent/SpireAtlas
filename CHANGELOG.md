@@ -2,6 +2,28 @@
 
 这里按代码版本记录改动。可下载的正式版见 [GitHub Releases](https://github.com/lcl-agent/SpireAtlas/releases)。
 
+## 7.7.3 · 在模组库核对资源重合 / Resource overlaps in the library
+
+- 点「检查资源」后，模组库会保留「可能覆盖」「路径重合」和「未能检查」标记。选中模组即可看到涉及的资源和其他模组。
+- 从详情直接核对相关路径或跳到另一项，按 Alt+← 返回。开关或清单变化后清除旧标记，可点「重新检查资源」。
+
+### English
+
+- After a resource check, the library flags possible overrides, uncertain path matches and unreadable packs. Select a mod to see the affected resources and related mods.
+- Inspect paths or jump to a related mod. Press Alt+Left to return. Changing switches or refreshing the catalog clears the markers and offers a fresh check.
+
+## 7.7.2 · 应用前核对 / Review pending changes
+
+- 「待应用」按启用、停用和仅归档旧清单分组。模组详情里可以单独还原手动开关。
+- 确认框标明被收起或筛掉的改动。只整理工坊更新时，另列暂不应用的手动改动。
+- 收起包含全部选中项的分组时清空选择，避免误操作另一个模组。
+
+### English
+
+- Review pending changes by action. Archive-only items keep their current switch state. Revert individual switches from mod details.
+- The confirmation dialog flags hidden changes and lists manual edits left pending when you process Workshop updates.
+- Collapsing a group containing the entire selection now clears the selection.
+
 ## 7.7.1 · 子分组列表 / Collapsible subgroups
 
 - 在「我的分组」点大分组，可在主列表按子分组展开或收起模组，标题显示数量和启用情况。直接归入大分组的项目列在「直属模组」。

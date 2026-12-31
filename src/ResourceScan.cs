@@ -12,6 +12,7 @@ internal sealed class ResourceScan {
     }
     internal int Packs,Paths,WithoutPack,Identical;
     internal readonly List<string> Skipped=new List<string>();
+    internal readonly Dictionary<Mod,string> SkipReasons=new Dictionary<Mod,string>();
     internal readonly List<string> Metadata=new List<string>();
     internal readonly List<string> Conflicts=new List<string>();
     internal sealed class Overlap {
@@ -95,7 +96,12 @@ internal sealed class ResourceScan {
                     owners.Add(new Hit{Owner=m,Digest=pair.Value,Raw=pair.Key});
                 }
             }catch(OperationCanceledException){throw;}
-            catch(Exception e){scan.Skipped.Add(m.Name+" · "+(e is IOException||e is InvalidDataException?e.Message:"无法读取清单或索引"));}
+            catch(Exception e){
+                string reason=e is EndOfStreamException?"资源包不完整，索引读取中断":
+                    e is IOException||e is InvalidDataException?e.Message:"无法读取清单或索引";
+                scan.SkipReasons[m]=reason;
+                scan.Skipped.Add(m.Name+" · "+reason);
+            }
         }
         var groups=new Dictionary<string,Overlap>();
         var direct=new Dictionary<Overlap,List<string>>();

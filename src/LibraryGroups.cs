@@ -26,7 +26,10 @@ public partial class Manager {
         rows.ItemsSource=null;rows.Items.Clear();libraryGroups.Clear();
         List<string> children;
         string parent=section.StartsWith("c:")?section.Substring(2):"";
-        if(parent!=""&&p.categories.TryGetValue(parent,out children)&&children.Count>0){
+        if(section=="dirty"){
+            foreach(var group in PendingGroups(matched))
+                AddLibraryGroup(group.Key.ToString(),PendingTitle(group.Key),group.ToList(),PendingTone(group.Key));
+        }else if(parent!=""&&p.categories.TryGetValue(parent,out children)&&children.Count>0){
             var byCategory=matched.ToLookup(m=>m.Category);
             var keys=new HashSet<string>();
             foreach(var child in children){
@@ -61,18 +64,23 @@ public partial class Manager {
         if(rows.SelectedIndex<0&&shown.Count>0)rows.SelectedIndex=Math.Max(0,Math.Min(anchor,shown.Count-1));
     }
 
-    void AddLibraryGroup(string key,string title,List<Mod> members){
+    void AddLibraryGroup(string key,string title,List<Mod> members,string tone=Light){
         bool open=!Folds.Contains(key);
         var line=new DockPanel();
         var mark=Icon(open?"\uE70D":"\uE76C",members.Count==0?Muted:Gold,12);
         mark.Width=23;DockIn(line,mark,Dock.Left);
-        string count=members.Count==0?"暂无模组":members.Count+" 个模组    ·    "+
-            (members.Any(x=>x.NeedsApply)?"计划启用 ":"已启用 ")+members.Count(x=>x.On);
+        int pending=members.Count(x=>x.NeedsApply);
+        string count=members.Count==0?"暂无模组":members.Count+" 个模组";
+        if(section!="dirty"&&members.Count>0){
+            count+="    ·    "+(pending>0?"应用后启用 ":"已启用 ")+members.Count(x=>x.On);
+            if(pending>0)DockIn(line,Label(pending+" 项待应用",Gold,12,true),Dock.Right,10);
+        }
         DockIn(line,Label(count,Muted,12),Dock.Right);
-        line.Children.Add(Label(title,Light,14,true));
+        line.Children.Add(Label(title,tone,14,true));
         var header=ButtonOf(line,()=>ToggleLibraryGroup(key));
         header.ToolTip=members.Count==0?title+" · 暂无模组":(open?"收起":"展开")+"「"+title+"」";
-        System.Windows.Automation.AutomationProperties.SetName(header,header.ToolTip+"  "+count);
+        System.Windows.Automation.AutomationProperties.SetName(header,header.ToolTip+"  "+count+
+            (pending>0&&section!="dirty"?"  "+pending+" 项待应用":""));
         header.Background=Ink("#222B37");header.Padding=new Thickness(13,8,16,8);
         header.HorizontalContentAlignment=HorizontalAlignment.Stretch;
         header.Margin=new Thickness(0,libraryGroups.Count==0?0:10,0,4);
@@ -80,11 +88,14 @@ public partial class Manager {
         libraryGroups.Add(new LibraryGroup{Key=key,Members=members,Header=header});
     }
     void ToggleLibraryGroup(string key){
-        var header=libraryGroups.First(g=>g.Key==key).Header;
-        bool focused=header.IsKeyboardFocused;
-        if(!Folds.Remove(key))Folds.Add(key);
+        var group=libraryGroups.First(g=>g.Key==key);
+        bool focused=group.Header.IsKeyboardFocused;
+        bool closing=!Folds.Remove(key);
+        if(closing)Folds.Add(key);
+        bool hideSelection=closing&&rows.SelectedItems.Count>0&&rows.SelectedItems.Cast<LibraryRow>().All(r=>r.Group==group);
         hiddenSelection=null;
         Draw();
+        if(hideSelection)rows.UnselectAll();
         if(focused){
             var current=libraryGroups.FirstOrDefault(g=>g.Key==key);
             if(current!=null){win.UpdateLayout();current.Header.Focus();}

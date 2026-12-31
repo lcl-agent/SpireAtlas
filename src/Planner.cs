@@ -20,13 +20,14 @@ public partial class Manager {
     }
     bool EditPlan(IEnumerable<KeyValuePair<Mod,bool>> changes){
         if(!switches.Edit(changes))return false;
+        ClearResourceResults();
         UpdatePlan();return true;
     }
     void RestorePlan(IEnumerable<Mod> mods){
         if(EditPlan(mods.Where(m=>m.Dirty).ToDictionary(m=>m,m=>m.Baseline)))Draw();
     }
     void StepPlan(int delta){
-        if(switches.Step(delta)){UpdatePlan();Draw();}
+        if(switches.Step(delta)){ClearResourceResults();UpdatePlan();Draw();}
     }
     List<SavedLook> looks=new List<SavedLook>();
     string LooksFile{get{return Path.Combine(home,"outfits.json");}}
@@ -111,7 +112,7 @@ public partial class Manager {
         if(m.On){var t=Icon("\uE73E",Green,11);t.HorizontalAlignment=HorizontalAlignment.Center;check.Child=t;}
         DockIn(dock,check,Dock.Left);
         if(!inSet)OfferPreview(dock,m);
-        DockIn(dock,Label(m.Issues.Count>0?"需核对":m.NeedsApply?m.On==m.Original?"待归档":m.On?"待启用":"待停用":m.On?"已启用":"已停用",m.Issues.Count>0?Warn:m.NeedsApply?Gold:m.On?Green:Muted,12),Dock.Right,4);
+        DockIn(dock,Label(m.Issues.Count>0?"需核对":StatusLabel(m),m.Issues.Count>0?Warn:StatusTone(m),12),Dock.Right,4);
         if(inSet){
             var kind=Label(IsBody(m)?"外观主体":Purpose(m),IsBody(m)?Gold:Muted,12);
             kind.Width=68;DockIn(dock,kind,Dock.Right,6);

@@ -112,12 +112,19 @@ public partial class Manager {
         }
     }
     bool scanningResources;
+    void UpdateScanButton(){
+        var button=Btn("ScanPacks");
+        button.IsEnabled=!scanningResources;
+        button.Content=scanningResources?"检查中…":resourceResultsExpired?"重新检查资源":"检查资源";
+        button.ToolTip=resourceResultsExpired?"开关或清单已变化，重新检查当前计划启用的模组":"检查所有计划启用的模组，找出可能互相覆盖的资源";
+    }
     async void ScanResources(){
         if(scanningResources)return;
         var source=cat;var mods=All.Where(m=>m.On).ToArray();
         if(mods.Any(m=>m.Pair)){Info("请先核对清单","存在未解决的双清单，暂不推断资源归属。");return;}
+        ClearResourceResults();
         scanningResources=true;
-        Btn("ScanPacks").IsEnabled=false;Btn("ScanPacks").Content="检查中…";
+        UpdateScanButton();
         try{
             Draw("正在读取 "+mods.Length+" 个模组的资源索引…");
             using(var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(30))){
@@ -126,11 +133,12 @@ public partial class Manager {
                 if(source!=cat||!mods.SequenceEqual(All.Where(m=>m.On))){
                     Draw("列表已变化，请重新检查资源");return;
                 }
+                ShowResourceResults(scan);
                 Draw();ResourceWindow(scan).ShowDialog();
             }
         }catch(OperationCanceledException){if(!closed)Draw("扫描超时，请分批检查");}
         catch(Exception e){if(!closed)ActionError(e);}
-        finally{scanningResources=false;Btn("ScanPacks").IsEnabled=true;Btn("ScanPacks").Content="检查资源";}
+        finally{scanningResources=false;UpdateScanButton();}
     }
     void Vanilla(){
         Data.RequireClosed();
